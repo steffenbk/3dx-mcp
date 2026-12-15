@@ -1,0 +1,974 @@
+[
+ {
+  "cat": "1 Session",
+  "test": "ActiveDocument",
+  "status": "FAIL",
+  "detail": "CATIAApplication: The method ActiveDocument failed"
+ },
+ {
+  "cat": "1 Session",
+  "test": "CacheSize / SystemConfiguration",
+  "status": "FAIL",
+  "detail": "CATIAApplication: The method CacheSize failed"
+ },
+ {
+  "cat": "1 Session",
+  "test": "Caption/Visible/Language",
+  "status": "OK",
+  "detail": "('3DEXPERIENCE', True, 'English')"
+ },
+ {
+  "cat": "1 Session",
+  "test": "DisplayFileAlerts get",
+  "status": "OK",
+  "detail": "True"
+ },
+ {
+  "cat": "1 Session",
+  "test": "Documents collection",
+  "status": "OK",
+  "detail": "2"
+ },
+ {
+  "cat": "1 Session",
+  "test": "Documents items",
+  "status": "OK",
+  "detail": "[('CATPCCModel1.CATPCCModel', 'CATPCCModel1.CATPCCModel'), ('101A985658000053A86B218F8400013561', '101A985658000053A86B218F8400013561')]"
+ },
+ {
+  "cat": "1 Session",
+  "test": "Editors / ActiveEditor.Name",
+  "status": "OK",
+  "detail": "(2, 'CATIAEditor1')"
+ },
+ {
+  "cat": "1 Session",
+  "test": "Evaluate CATPython (lang 7)",
+  "status": "FAIL",
+  "detail": "None: ExecuteScript(Evaluate, MemoryMacro, F)\nUnknown macro function \"F\"\n"
+ },
+ {
+  "cat": "1 Session",
+  "test": "Evaluate VBScript",
+  "status": "OK",
+  "detail": "42"
+ },
+ {
+  "cat": "1 Session",
+  "test": "GetWorkbenchId",
+  "status": "OK",
+  "detail": "PrtCfg"
+ },
+ {
+  "cat": "1 Session",
+  "test": "RefreshDisplay",
+  "status": "OK",
+  "detail": "False"
+ },
+ {
+  "cat": "1 Session",
+  "test": "StartWorkbench (same id)",
+  "status": "OK",
+  "detail": ""
+ },
+ {
+  "cat": "1 Session",
+  "test": "StatusBar put/get",
+  "status": "FAIL",
+  "detail": "None: CATIA.ScriptCommand is equal to CatScriptCommandDefault. CATIA.StatusBar cannot be set."
+ },
+ {
+  "cat": "1 Session",
+  "test": "SystemConfiguration.Version/Release",
+  "status": "OK",
+  "detail": "(6, 429, 0)"
+ },
+ {
+  "cat": "1 Session",
+  "test": "SystemService.Environ",
+  "status": "OK",
+  "detail": "<user>"
+ },
+ {
+  "cat": "1 Session",
+  "test": "Undo transaction toggle",
+  "status": "OK",
+  "detail": "(None, None)"
+ },
+ {
+  "cat": "1 Session",
+  "test": "Windows / ActiveWindow.Caption",
+  "status": "OK",
+  "detail": "(2, 'Physical Product00033874')"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "CaptureToFile bmp",
+  "status": "OK",
+  "detail": "11784726 bytes"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "CaptureToFile jpg",
+  "status": "OK",
+  "detail": "99251 bytes"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "CaptureToFile tif",
+  "status": "OK",
+  "detail": "11780652 bytes"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "GetBackgroundColor (py array out)",
+  "status": "FAIL",
+  "detail": "RuntimeError: returned unfilled (0.0, 0.0, 0.0)"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "NewCamera",
+  "status": "OK",
+  "detail": "camera000"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "Reframe / ZoomIn / ZoomOut / Update",
+  "status": "OK",
+  "detail": "(None, None, None, None)"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "RenderingMode get",
+  "status": "OK",
+  "detail": "36"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "Viewpoint3D FocusDistance/FieldOfView",
+  "status": "OK",
+  "detail": "(254.7, 15.0)"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "Viewpoint3D.GetOrigin (py array out)",
+  "status": "FAIL",
+  "detail": "RuntimeError: returned unfilled (0.0, 0.0, 0.0)"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "Viewpoint3D.PutSightDirection (py array in)",
+  "status": "OK",
+  "detail": "iso view set"
+ },
+ {
+  "cat": "2 Viewer",
+  "test": "Width x Height",
+  "status": "OK",
+  "detail": "(2783, 1411)"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "Add/Count/Item/Clear",
+  "status": "OK",
+  "detail": "(None, None, 1, 'Pad.3', None)"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "Copy/Paste body",
+  "status": "OK",
+  "detail": "body pasted"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "FindObjectByName",
+  "status": "OK",
+  "detail": "Bracket_Pad"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "Inactivate/Activate",
+  "status": "OK",
+  "detail": "(None, True, None, False)"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "Rename feature",
+  "status": "OK",
+  "detail": "T_Renamed"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "Search Topology.CGMEdge",
+  "status": "OK",
+  "detail": "12 edges"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "Search Topology.Edge",
+  "status": "OK",
+  "detail": "12 edges"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "Search Topology.Face",
+  "status": "OK",
+  "detail": "6 faces"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "Search by name",
+  "status": "OK",
+  "detail": "2 found"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "VisProperties.SetRealColor",
+  "status": "OK",
+  "detail": "red"
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "VisProperties.SetRealOpacity",
+  "status": "OK",
+  "detail": ""
+ },
+ {
+  "cat": "3 Selection & visuals",
+  "test": "VisProperties.SetShow hide/show",
+  "status": "OK",
+  "detail": "hidden state read=(0, 1)"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "Constraint drives geometry (AddMonoEltCst length)",
+  "status": "OK",
+  "detail": "length constraint set to 45 -> line now 0.00 (py array-out GetCoordinates)"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "CreateCircle (arc)",
+  "status": "OK",
+  "detail": "Circle.2"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "CreateClosedCircle",
+  "status": "OK",
+  "detail": "Circle.1"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "CreateClosedEllipse",
+  "status": "OK",
+  "detail": "Ellipse.1"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "CreateLine",
+  "status": "OK",
+  "detail": "Line.1"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "CreatePoint",
+  "status": "OK",
+  "detail": "Point.1"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "CreateSpline (py list of control points)",
+  "status": "OK",
+  "detail": "Spline.1"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "Horizontality constraint",
+  "status": "OK",
+  "detail": "1 cst, broken=0"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "Radius constraint drives geometry (checked by volume)",
+  "status": "OK",
+  "detail": "radius cst 5->10: vol 3141.59 (r10: 3141.6, r5: 785.4)"
+ },
+ {
+  "cat": "4 Sketcher",
+  "test": "Sketch with lines -> GeometricElements",
+  "status": "OK",
+  "detail": "7"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Groove",
+  "status": "OK",
+  "detail": "vol 8293.8 (< 9425)"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Hole from point on face ref",
+  "status": "OK",
+  "detail": "vol 3717.26"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Hole from sketch point",
+  "status": "FAIL",
+  "detail": "no error but removed nothing: drills away from the solid unless Reverse() is called"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Hole from sketch point (+Reverse)",
+  "status": "OK",
+  "detail": "vol 3717.26 (expect 3717.26) - needs Reverse() from a sketch on the bottom face"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Hole from sketch, no Reverse, part.Update",
+  "status": "OK",
+  "detail": "vol 4000.0 (3717.26 = cut, 4000 = no cut)"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pad + edit FirstLimit",
+  "status": "OK",
+  "detail": "vol 4000.0 -> 12000.0 after FirstLimit=30"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pad SecondLimit",
+  "status": "OK",
+  "detail": "vol 6000.0 (expect 6000)"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pocket (default direction)",
+  "status": "FAIL",
+  "detail": "RuntimeError: pocket created but removed nothing (wrong direction)"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pocket (inverse direction)",
+  "status": "FAIL",
+  "detail": "RuntimeError: pocket created but removed nothing (wrong direction)"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pocket (symmetric)",
+  "status": "OK",
+  "detail": "vol 7000.0"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pocket UpdateObject vs Update",
+  "status": "OK",
+  "detail": "after UpdateObject 8000.0, after part.Update 8000.0"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pocket from sketch on top plane (default)",
+  "status": "OK",
+  "detail": "vol 7000.0 (expect 7000)"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pocket inverse + part.Update",
+  "status": "FAIL",
+  "detail": "RuntimeError: removed nothing; orientation now 1"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Pocket regular + part.Update",
+  "status": "OK",
+  "detail": "vol 7000.0 with part.Update()"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Rib (profile + center curve)",
+  "status": "OK",
+  "detail": "vol 1696.46 (r3 x 60 = 1696.5)"
+ },
+ {
+  "cat": "5 Part Design",
+  "test": "Shaft (sketch CenterLine)",
+  "status": "OK",
+  "detail": "vol 9424.78 (cylinder r10 h30 = 9424.8)"
+ },
+ {
+  "cat": "6 Dress-up (needs face/edge refs)",
+  "test": "AutoFillet",
+  "status": "OK",
+  "detail": "vol 26701.69"
+ },
+ {
+  "cat": "6 Dress-up (needs face/edge refs)",
+  "test": "Chamfer",
+  "status": "OK",
+  "detail": "vol 26865.0 (<27000)"
+ },
+ {
+  "cat": "6 Dress-up (needs face/edge refs)",
+  "test": "Draft (try each face)",
+  "status": "FAIL",
+  "detail": "AddNewDraft fails on all 6 faces from Python AND VBScript (V5 argument list)"
+ },
+ {
+  "cat": "6 Dress-up (needs face/edge refs)",
+  "test": "Edge fillet (Solid*)",
+  "status": "OK",
+  "detail": "vol 26839.05 (<27000)"
+ },
+ {
+  "cat": "6 Dress-up (needs face/edge refs)",
+  "test": "Edge fillet (V5 name)",
+  "status": "OK",
+  "detail": "vol 26839.05"
+ },
+ {
+  "cat": "6 Dress-up (needs face/edge refs)",
+  "test": "Shell",
+  "status": "OK",
+  "detail": "vol 8072.0 (thin)"
+ },
+ {
+  "cat": "6 Dress-up (needs face/edge refs)",
+  "test": "Thickness",
+  "status": "OK",
+  "detail": "vol 31500.0 (27000 + 4500 = 31500)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Boolean Add",
+  "status": "OK",
+  "detail": "vol 14000.0 (expect 16000 - 2000 = 14000)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Boolean Assemble",
+  "status": "OK",
+  "detail": "vol 14000.0 (expect 14000)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Boolean Intersect",
+  "status": "OK",
+  "detail": "vol 2000.0 (expect 2000)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Boolean Remove",
+  "status": "OK",
+  "detail": "vol 6000.0 (expect 8000 - 2000 = 6000)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "CircPattern",
+  "status": "OK",
+  "detail": "vol 4000.0 (4 x 1000 = 4000)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Mirror",
+  "status": "OK",
+  "detail": "vol 2000.0 (2000)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Multi-section solid (Loft)",
+  "status": "FAIL",
+  "detail": "square sections: UpdateObject failed (likely needs closing points/coupling); circular sections work"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Multi-section solid (Loft) circles",
+  "status": "OK",
+  "detail": "vol 5497.79 (cone frustum 5497.8)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "RectPattern",
+  "status": "OK",
+  "detail": "vol 6000.0 (6 x 1000 = 6000)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Scaling",
+  "status": "OK",
+  "detail": "vol 2000.0 (scaled)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Split by plane",
+  "status": "OK",
+  "detail": "vol 4000.0 (4000)"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Translate (COG check)",
+  "status": "OK",
+  "detail": "COG [105.0, 505.0, 5.0] -> [130.0, 505.0, 5.0]"
+ },
+ {
+  "cat": "7 Patterns, booleans, transforms",
+  "test": "Translate (body transform)",
+  "status": "OK",
+  "detail": "vol 1000.0"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Boundary",
+  "status": "OK",
+  "detail": "Boundary.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Circle ctr-rad",
+  "status": "OK",
+  "detail": "Circle.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Close surface -> solid",
+  "status": "OK",
+  "detail": "vol 4188.79 (4/3 pi 1000 = 4188.8)"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Cylinder",
+  "status": "OK",
+  "detail": "Cylinder.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Extract face",
+  "status": "OK",
+  "detail": "Extract.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Extrude (surface)",
+  "status": "OK",
+  "detail": "Extrude.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Fill (from circle)",
+  "status": "OK",
+  "detail": "Fill.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "GetGeometricalFeatureType",
+  "status": "OK",
+  "detail": "5"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Helix",
+  "status": "OK",
+  "detail": "Helix.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Hide GSD element (GSMVisibility)",
+  "status": "OK",
+  "detail": ""
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Intersection",
+  "status": "OK",
+  "detail": "Intersect.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Join",
+  "status": "OK",
+  "detail": "Join.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Line pt-pt",
+  "status": "OK",
+  "detail": "Line.4"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Loft (surface)",
+  "status": "OK",
+  "detail": "Multi-sections Surface.3"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Measure extrude area (MeasurableService)",
+  "status": "OK",
+  "detail": "800.0 mm2 (40x20=800)"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Offset surface",
+  "status": "OK",
+  "detail": "Offset.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Plane 3 points",
+  "status": "OK",
+  "detail": "Plane.7"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Plane offset",
+  "status": "OK",
+  "detail": "Plane.6"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Point coord",
+  "status": "OK",
+  "detail": "Point.4"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Point coord 2",
+  "status": "OK",
+  "detail": "Point.5"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Polyline",
+  "status": "OK",
+  "detail": "Polyline.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Project point on surface",
+  "status": "OK",
+  "detail": "Project.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Revolve",
+  "status": "FAIL",
+  "detail": "line lying in XY plane revolved about Z failed to update (cause not isolated); a line parallel to the axis works"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Revolve (line parallel to axis)",
+  "status": "OK",
+  "detail": "area 942.48 mm2 (quarter cylinder r20 h30 = 942.5)"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Sphere",
+  "status": "OK",
+  "detail": "area 1256.64 mm2 (4*pi*100 = 1256.6)"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Spline through points",
+  "status": "OK",
+  "detail": "Spline.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Split surface",
+  "status": "OK",
+  "detail": "Split.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Sweep (explicit)",
+  "status": "OK",
+  "detail": "Sweep.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Symmetry",
+  "status": "OK",
+  "detail": "Symmetry.1"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Thick surface -> solid",
+  "status": "OK",
+  "detail": "vol 1600.0 (800 x 2 = 1600)"
+ },
+ {
+  "cat": "8 GSD (wireframe & surfaces)",
+  "test": "Translate",
+  "status": "OK",
+  "detail": "Translate.3"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Create Angle parameter",
+  "status": "OK",
+  "detail": "3D Shape00030038\\T_Ang = 30deg"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Create Boolean parameter",
+  "status": "OK",
+  "detail": "3D Shape00030038\\T_Bool = true"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Create Integer parameter",
+  "status": "OK",
+  "detail": "3D Shape00030038\\T_Int = 4"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Create Length parameter",
+  "status": "OK",
+  "detail": "3D Shape00030038\\T_Len = 12,5mm"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Create Real parameter",
+  "status": "OK",
+  "detail": "3D Shape00030038\\T_Real = 3,5"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Create String parameter",
+  "status": "OK",
+  "detail": "3D Shape00030038\\T_Str = hello"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "CreateCheck",
+  "status": "FAIL",
+  "detail": "CATIARelations: The method CreateCheck failed"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "CreateCheck trivial '1 > 0'",
+  "status": "FAIL",
+  "detail": "CATIARelations: The method CreateCheck failed"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "CreateLaw",
+  "status": "OK",
+  "detail": "T_Law"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "CreateProgram (rule)",
+  "status": "FAIL",
+  "detail": "CATIARelations: The method CreateProgram failed"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "CreateProgram trivial rule",
+  "status": "FAIL",
+  "detail": "CATIARelations: The method CreateProgram failed"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "CreateSetOfEquations",
+  "status": "FAIL",
+  "detail": "CATIARelations: The method CreateSetOfEquations failed"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "CreateSetOfParameters (returns nothing; count check)",
+  "status": "FAIL",
+  "detail": "call returns without error but RootParameterSet.ParameterSets count stays 0"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Design table from txt file",
+  "status": "FAIL",
+  "detail": "CATIARelations: The method CreateDesignTable failed"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Formula drives feature",
+  "status": "OK",
+  "detail": "pad driven by formula: vol 5000.0 -> 1000.0 (5000 -> 1000)"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Parameter ValuateFromString",
+  "status": "OK",
+  "detail": "20.0"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Parameter range/comment",
+  "status": "OK",
+  "detail": "test"
+ },
+ {
+  "cat": "9 Knowledge",
+  "test": "Parameters lookup by name",
+  "status": "OK",
+  "detail": "3D Shape00030038\\T_Len"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "Inertia GetCOGPosition (py scalar out)",
+  "status": "OK",
+  "detail": "[140.76, 118.3, 13.3]"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "Inertia GetInertiaMatrix (py array out)",
+  "status": "FAIL",
+  "detail": "RuntimeError: returned unfilled (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "Inertia GetPrincipalMoments (py array out)",
+  "status": "FAIL",
+  "detail": "RuntimeError: returned unfilled (0.0, 0.0, 0.0)"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "Inertia matrix / principal moments via VBScript",
+  "status": "OK",
+  "detail": "matrix + moments filled (kg*m2) via run_vbscript"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "Inertia of single body",
+  "status": "OK",
+  "detail": "63673.45"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "Inertia part volume/area/mass",
+  "status": "OK",
+  "detail": "(387767.96, 119611.1, 3.013)"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "InertiaBox.GetBoundingBox (py array out)",
+  "status": "FAIL",
+  "detail": "RuntimeError: returned unfilled (0.0, 0.0, 0.0) (0.0, 0.0, 0.0)"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "InertiaBox.GetBoundingBox via VBScript",
+  "status": "OK",
+  "detail": "filled via VBScript; box is aligned to principal inertia axes, not X/Y/Z (bracket gave 80 x 77.7 x 46 mm)"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "InertiaBoxService",
+  "status": "OK",
+  "detail": "CATIAInertiaBoxService678"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "MeasurableCylinder radius of hole",
+  "status": "OK",
+  "detail": "hole radii 4.5 mm (returned in mm, not m)"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "MeasurableService face areas",
+  "status": "OK",
+  "detail": "9 faces, largest [3632.8, 3872.8, 4672.8]"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "MeasureService exists",
+  "status": "OK",
+  "detail": "CATIAMeasureService679"
+ },
+ {
+  "cat": "10 Measure",
+  "test": "Units",
+  "status": "OK",
+  "detail": "Inertia: m, m2, m3, kg. MeasurableService: area in m2 but radius in mm (hole r=4.5 returned as 4.5)"
+ },
+ {
+  "cat": "11 Export / files",
+  "test": "ActiveDocument.ExportData (all formats)",
+  "status": "FAIL",
+  "detail": "ActiveDocument itself fails in 3DEXPERIENCE"
+ },
+ {
+  "cat": "11 Export / files",
+  "test": "Documents.Item(i).ExportData stp",
+  "status": "FAIL",
+  "detail": "both session documents refuse ExportData (stp)"
+ },
+ {
+  "cat": "11 Export / files",
+  "test": "Export formats stl/igs/3dxml/CATPart/wrl/cgr/pdf on every session document",
+  "status": "FAIL",
+  "detail": "all refuse; GetSessionService has no export/exchange service"
+ },
+ {
+  "cat": "11 Export / files",
+  "test": "Screenshot to file (bmp/jpg/tif)",
+  "status": "OK",
+  "detail": "see Viewer section"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "Child occurrences",
+  "status": "OK",
+  "detail": "[]"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "GetSessionService PLMNewService (no call)",
+  "status": "OK",
+  "detail": "CATIAPLMNewService683"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "GetSessionService PLMOpenService (no call)",
+  "status": "OK",
+  "detail": "CATIAPLMOpenService681"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "GetSessionService PLMPropagateService (no call)",
+  "status": "OK",
+  "detail": "CATIAPLMPropagateService682"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "PLMProductService.EditedContent",
+  "status": "OK",
+  "detail": "1"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "PLMProductService.RootOccurrence",
+  "status": "OK",
+  "detail": "prd-R0000000000000-00033874"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "Part.Parent (rep ref)",
+  "status": "OK",
+  "detail": "3sh-R0000000000000-00030038"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "Rep reference attributes",
+  "status": "OK",
+  "detail": "3D Shape00030038"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "Root reference attributes",
+  "status": "OK",
+  "detail": "{'V_Name': 'Physical Product00033874', 'PLM_ExternalID': 'prd-R0000000000000-00033874', 'V_description': '', 'revision': '', 'current': ''}"
+ },
+ {
+  "cat": "12 PLM (read-only)",
+  "test": "SearchService exists",
+  "status": "OK",
+  "detail": "CATIASearchService680"
+ }
+]

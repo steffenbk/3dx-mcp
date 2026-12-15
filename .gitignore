@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+*.bak*
+reports/
+tests/sheet.jpg
