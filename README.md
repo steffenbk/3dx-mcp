@@ -17,7 +17,7 @@ Tested against 3DEXPERIENCE **R2026x** (Part Design). What works and what does n
 | Session | `catia_status`, `windows`, `activate_window` |
 | Platform | `platform_search` (find parts, products, 3D Shapes or drawings by title, id, owner or attribute; read-only), `platform_open` (load a hit into the session, so the tools work on any model; nothing on the platform changes) |
 | Inspect | `describe_part`, `parameters`, `feature_info`, `sketch_info`, `topology` (classified faces/edges), `find`, `get_selection` (with face/edge geometry), `product_tree`, `product_info` |
-| Products | `product_measure` (total and per-component volume, mass, COG in product coordinates), `focus_part` (inspect one component of an open product with the read tools; editing a component needs it open on its own) |
+| Products | `product_bom` (quantity per reference, mass each and total, implied density), `product_measure` (total and per-component volume, mass, COG in product coordinates), `product_box` (exact X/Y/Z box of the whole product), `connections` (engineering connections), `focus_part` (inspect one component of an open product with the read tools; editing a component needs it open on its own) |
 | Measure | `measure` (inertia, principal axes, density), `bounding_box` (exact X/Y/Z), `distance` (clearance, crash-safe), `interference` (overlap volume), `section` (cross-section area) |
 | Change | `set_parameters`, `update_part`, `tree_edit` (rename/inactivate/delete/hide/colour…), `study` (what-if table over parameter values) |
 | Safety | `checkpoint`, `rollback`, `check_part` (health check) |

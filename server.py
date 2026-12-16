@@ -232,7 +232,10 @@ mcp = MCPServer(
         "per-component volume/mass/COG in product coordinates), focus_part (point the read "
         "tools - describe_part, parameters, measure, topology, feature_info, sketch_info, "
         "bounding_box - at one component of the open product, in the part's own coordinates; "
-        "modifying tools refuse there: open the part on its own to edit), "
+        "modifying tools refuse there: open the part on its own to edit), product_bom "
+        "(quantities per reference, mass each/total, implied density), product_box (exact X/Y/Z "
+        "box of the whole product), connections (engineering connections / assembly "
+        "constraints of the product), "
         "platform_search / platform_open (find objects on the 3DEXPERIENCE platform by title, "
         "id, owner or attribute and open one in the session: the way to work on any part or "
         "product, not only the one already open; opening changes nothing on the platform), "
@@ -1754,6 +1757,12 @@ def _measure(target: str, density: float = 0.0) -> str:
     lines = [f"Target: {target or part.Name} ({_typename(obj)})"]
     ine = _inertia(obj)
     lines.append(f"Inertia: {ine}")
+    raw = _safe(lambda: _app().ActiveEditor.GetService("InertiaService").GetInertiaElement(obj), None)
+    rm, rv = (_safe(lambda: float(raw.GetMass()), 0.0), _safe(lambda: float(raw.GetVolume()), 0.0)) \
+        if raw is not None else (0.0, 0.0)
+    if rm > 0 and rv > 0:
+        lines.append(f"Density implied by CATIA's mass: {rm / rv:.0f} kg/m3 "
+                     "(the applied material, or CATIA's default density when none is applied)")
     if _tab_part() is None and _state.get("focus"):   # component of a product (focus_part)
         path = _state["focus"]["path"]
         lines.append(f"(component [{path}] of the active product: values here are in the part's own "
@@ -3157,6 +3166,191 @@ async def product_measure(depth: int = 1) -> str:
     return _notes() + await _run("product_measure", _product_measure, depth)
 
 
+# ---------------------------------------------------------------- BOM, connections, product box
+# Tested 2026-12-16 (R2026x) on a 4-component product: BOM quantities and masses; product box
+# = transformed part boxes within 0.005 mm (90 degree rotations). MATPLMService.GetMaterialCore
+# fails for every support tried ('Impossible to retrieve the path to geometry'), so materials
+# per part are not readable; GetMaterialsInSession works. EngConnections: Count 0 there.
+ENG_TYPES = {0: "cylindrical", 1: "free", 2: "fix", 3: "planar", 4: "point-curve", 5: "point-surface",
+             6: "prismatic", 7: "projection", 8: "revolute", 9: "roll-curve", 10: "rigid",
+             11: "slide-curve", 12: "spherical", 13: "symmetry", 14: "universal", 15: "user-defined",
+             16: "gear", 17: "rack", 18: "cable", 19: "screw"}
+CST_MODES = {0: "driving", 1: "measured", 2: "controlled"}
+CST_TYPES = {0: "angle line-line", 1: "angle line-plane", 2: "angle plane-plane", 3: "angle plane-plane-line",
+             4: "coincidence axis-axis", 5: "coincidence line-line", 6: "coincidence line-plane",
+             7: "coincidence plane-plane", 8: "coincidence point-curve", 9: "coincidence point-line",
+             10: "coincidence point-plane", 11: "coincidence point-point", 12: "coincidence point-surface",
+             13: "contact circle-cone", 14: "contact circle-sphere", 15: "contact cone-cone",
+             16: "contact cylinder-cylinder", 17: "contact plane-cylinder", 18: "contact plane-plane",
+             19: "contact plane-sphere", 20: "contact sphere-cone", 21: "contact sphere-sphere",
+             22: "distance line-line", 23: "distance line-plane", 24: "distance plane-plane",
+             25: "distance point-line", 26: "distance point-plane", 27: "distance point-point",
+             28: "fix axis system", 29: "fix axis-axis", 30: "fix instance", 31: "fix instance-axis",
+             32: "fix instance-instance", 33: "fix transfo axis", 34: "fix transfo axis-axis",
+             35: "fix transfo instance", 36: "fix transfo instance-axis", 37: "fix transfo instance-instance",
+             38: "length point-curve", 39: "parallelism line-line"}
+
+
+def _walk_components(depth):
+    """[(path, level, occurrence, reference, n_children)] depth-first."""
+    out = []
+
+    def node(o, path, level):
+        for i in range(1, int(_safe(lambda: o.Occurrences.Count, 0)) + 1):
+            c = o.Occurrences.Item(i)
+            p = f"{path}/{i}".strip("/")
+            kids = int(_safe(lambda: c.Occurrences.Count, 0))
+            out.append((p, level, c, _occ_ref(c, False), kids))
+            if level < depth and kids:
+                node(c, p, level + 1)
+
+    node(_root_occ(), "", 1)
+    return out
+
+
+# ---- bill of materials
+def _product_bom(depth: int, mass: bool) -> str:
+    rows, order = {}, []
+    for p, level, c, ref, kids in _walk_components(depth):
+        key = (_attr(ref, "PLM_ExternalID") or _attr(ref, "V_Name") or p) if ref is not None else p
+        r = rows.get(key)
+        if r is None:
+            r = rows[key] = {"name": _attr(ref, "V_Name") if ref is not None else "?",
+                             "id": key, "rev": _attr(ref, "revision") if ref is not None else "",
+                             "kids": kids, "qty": 0, "occ": c, "path": p}
+            order.append(key)
+        r["qty"] += 1
+    lines = [f"{len(order)} distinct references, {sum(r['qty'] for r in rows.values())} instances"
+             + (" (sub-assemblies listed with their children counted per instance)" if any(r['kids'] for r in rows.values()) else "")]
+    total = 0.0
+    for key in order:
+        r = rows[key]
+        txt = f"{r['qty']:4} x {r['name']}  rev {r['rev']}  id={r['id']}" + (f"  [sub-assembly, {r['kids']} children]" if r["kids"] else "")
+        if mass:
+            ie = _safe(lambda r=r: _app().ActiveEditor.GetService("InertiaService").GetInertiaElement(r["occ"]), None)
+            mk = _safe(lambda: float(ie.GetMass()), None) if ie is not None else None
+            vm = _safe(lambda: float(ie.GetVolume()), None) if ie is not None else None
+            if isinstance(mk, float):
+                txt += f"  mass each {mk:.4f} kg, total {mk * r['qty']:.4f} kg"
+                if isinstance(vm, float) and vm > 0 and not r["kids"]:
+                    txt += f"  (density {mk / vm:.0f} kg/m3)"
+                if not r["kids"]:
+                    total += mk * r["qty"]
+        lines.append(txt)
+    if mass:
+        root = _safe(lambda: _occ_inertia(_root_occ()), None)
+        lines.append(f"Parts (no sub-assembly rows) sum to {total:.4f} kg; product total "
+                     f"{root['mass_kg'] if isinstance(root, dict) else '?'} kg")
+    mats = _safe(lambda: _app().GetSessionService("MATPLMService").GetMaterialsInSession(), None)
+    names = []
+    for i in range(1, int(_safe(lambda: mats.Count, 0)) + 1):
+        m = mats.Item(i)
+        names.append(f"{_safe(lambda: m.Name)} ({_attr(m, 'V_description') or 'no description'})")
+    if names:
+        lines.append("Materials loaded in the session (which part uses which is not readable through "
+                     f"the API): {', '.join(names)}")
+    return "\n".join(lines)
+
+
+# ---- engineering connections
+def _connections(path: str) -> str:
+    o = _occ_at(path) if path else _root_occ()
+    ref = _occ_ref(o, not path)
+    try:
+        ec = ref.GetItem("CATEngConnections")
+    except Exception as e:
+        raise ToolError(f"No engineering connections collection on [{path or 'root'}]: {_com_msg(e)}") from e
+    n = int(_safe(lambda: ec.Count, 0))
+    lines = [f"{n} engineering connection(s) on [{path or 'root'}] {_attr(ref, 'V_Name')}"]
+    for i in range(1, n + 1):
+        e = ec.Item(i)
+        t = _safe(lambda: int(e.Type), None)
+        act = _safe(lambda: e.Activity, "?")
+        lines.append(f"  {_safe(lambda: e.Name)}: {ENG_TYPES.get(t, t)}  active={act}  impacted={_safe(lambda: e.GetNbImpacteds())}")
+        acs = _safe(lambda: e.AssemblyConstraints, None)
+        for j in range(1, int(_safe(lambda: acs.Count, 0)) + 1):
+            a = acs.Item(j)
+            at = _safe(lambda: int(a.Type), None)
+            vals = []
+            for k in range(1, int(_safe(lambda: a.GetNbValues(), 0)) + 1):
+                vals.append(_safe(lambda k=k: a.GetValue(k)))
+            lines.append(f"      {_safe(lambda: a.Name)}: {CST_TYPES.get(at, at)}  mode={CST_MODES.get(_safe(lambda: int(a.Mode)), '?')}"
+                         + (f"  values={vals}" if vals else ""))
+    return "\n".join(lines)
+
+
+# ---- exact X/Y/Z box of the whole product
+def _extreme(m, start, u):
+    """Point of a measurable furthest along unit direction u (local coords): nearest point to a
+    far probe, re-aimed once through the first hit (same idea as _xyz_box)."""
+    aim = [s + _FAR * k for s, k in zip(start, u)]
+    hit = None
+    for _ in range(2):
+        d, x, y, z = m.DistanceMinToPoint(*aim)
+        hit = [x, y, z]
+        aim = [h + _FAR * k for h, k in zip(hit, u)]
+    return hit
+
+
+def _product_box(depth: int) -> str:
+    ed = _app().ActiveEditor
+    ms = ed.GetService("MeasurableService")
+    lo, hi, used, skipped = [math.inf] * 3, [-math.inf] * 3, 0, []
+    for p, level, c, ref, kids in _walk_components(depth):
+        if kids:
+            continue
+        try:
+            part, rr, occ = _part_at(p)
+            rot, org = _position(p)          # rot rows = component X, Y, Z axes in product coords
+        except Exception as e:
+            skipped.append(f"[{p}] {_com_msg(e)}")
+            continue
+        m = ms.GetMeasurable(part.CreateReferenceFromObject(part), 1)
+        X, Y, Z = rot
+        cog = _safe(lambda: [v for v in _inertia(part)["cog_mm"]], [0.0, 0.0, 0.0])
+        for k in range(3):
+            u = [X[k], Y[k], Z[k]]           # product axis k in part coordinates
+            for sign in (1, -1):
+                q = _extreme(m, cog, [sign * v for v in u])
+                w = [X[j] * q[0] + Y[j] * q[1] + Z[j] * q[2] + org[j] for j in range(3)]
+                lo[k], hi[k] = min(lo[k], w[k]), max(hi[k], w[k])
+        used += 1
+    if not used:
+        raise ToolError("No component with a Part to measure. " + "; ".join(skipped[:5]))
+    return (f"Product X/Y/Z box (mm, product coordinates) over {used} component(s): "
+            f"min {[round(v, 3) for v in lo]}  max {[round(v, 3) for v in hi]}  "
+            f"size {[round(h - l, 3) for l, h in zip(lo, hi)]}"
+            + (f"\nSkipped: {skipped}" if skipped else ""))
+
+@_tool(READ)
+async def product_bom(depth: int = 10, mass: bool = True) -> str:
+    """Bill of materials of the active product: each distinct reference with its total
+    quantity in the tree (instances of sub-assemblies counted per instance), revision, PLM
+    id, and with mass=True the mass of one instance, the line total and the density implied
+    by CATIA's own mass. Ends with the parts' mass sum versus the product total, and the
+    materials loaded in the session. depth limits how deep sub-assemblies are expanded."""
+    return _notes() + await _run("product_bom", _product_bom, depth, mass)
+
+
+@_tool(READ)
+async def connections(path: str = "") -> str:
+    """Engineering connections (3DEXPERIENCE assembly constraints) of the active product
+    ('' = root) or of a sub-product by product_tree path: each connection's type (rigid,
+    revolute, prismatic, ...), activity, number of impacted components, and its assembly
+    constraints (type, mode, values). Read-only. Tested 2026-12-16 only on a product that has
+    no connections (count 0); the per-connection details are untested."""
+    return _notes() + await _run("connections", _connections, path)
+
+
+@_tool(READ)
+async def product_box(depth: int = 10) -> str:
+    """Exact X/Y/Z bounding box (mm) of the whole active product in product coordinates:
+    for every component the extreme points of its Part along each product axis (curved
+    faces exact, any rotation), transformed by the component's position. Nothing is added
+    to the model. Components without a loaded 3D Shape are listed as skipped."""
+    return _notes() + await _run("product_box", _product_box, depth)
+
+
 # ---------------------------------------------------------------- platform search / open
 # Tested 2026-12-16 (R2026x). DatabaseSearch traps: the property can be read only ONCE per
 # service proxy (a second read fails), so fetch the "Search" service fresh for every search;
@@ -3686,7 +3880,8 @@ def feature_map() -> str:
 QUICK_START = """Quick start (any MCP client / model):
 1. catia_status -> is CATIA running, which tab is active (windows / activate_window to switch).
    Nothing open yet? platform_search(name="bracket") then platform_open(row=1) loads it.
-   A product is open? product_tree, product_measure, focus_part('1') to inspect a component.
+   A product is open? product_tree, product_bom, product_measure, product_box,
+   focus_part('1') to inspect a component.
 2. describe_part -> tree, volume, failed features. parameters -> named dimensions.
 3. Before changing anything: checkpoint. After: check_part. Undo: rollback.
 4. Change dimensions: set_parameters({"Pad.1\\\\FirstLimit\\\\Length": "45"}) (values as text, mm/deg).

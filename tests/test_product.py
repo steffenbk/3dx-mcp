@@ -58,6 +58,24 @@ async def main():
     check("product_measure: components add up to total", "= total" in pm, head(pm, 8))
     total = num(r"Product total: volume ([\d.]+)", pm)
 
+    bom = await server.product_bom()
+    qty = sum(int(q) for q in re.findall(r"^\s*(\d+) x ", bom, re.M))
+    psum = num(r"sum to ([\d.]+) kg", bom)
+    ptot = num(r"product total ([\d.]+) kg", bom)
+    check("product_bom: quantities and mass add up", qty >= 1 and psum is not None and ptot is not None
+          and abs(psum - ptot) < 1e-3, head(bom, 4))
+
+    cn = await server.connections()
+    check("connections reads the collection", "engineering connection(s)" in cn, head(cn, 2))
+
+    bx = await server.product_box()
+    mn = re.search(r"min \[([^\]]+)\]\s+max \[([^\]]+)\]", bx)
+    lo = [float(v) for v in mn.group(1).split(",")] if mn else None
+    hi = [float(v) for v in mn.group(2).split(",")] if mn else None
+    cogs = [[float(v) for v in c.split(",")] for c in re.findall(r"\] [^\n]*COG \[([^\]]+)\]", pm)]
+    inside = lo is not None and cogs and all(all(lo[k] - 1e-3 <= c[k] <= hi[k] + 1e-3 for k in range(3)) for c in cogs)
+    check("product_box contains every component COG", inside, head(bx, 2) + f"\n     {len(cogs)} COGs")
+
     await refused("part tool on a product without focus says what to do",
                   server.describe_part(), ["focus_part"])
 
@@ -83,7 +101,7 @@ async def main():
 
     m = await server.measure()
     check("measure: part + assembly coordinates, matrix via VBScript object arg",
-          "In the product: COG" in m and "Principal moments" in m, head(m, 4))
+          "In the product: COG" in m and "Principal moments" in m and "Density implied" in m, head(m, 5))
 
     pr = await server.parameters(limit=5)
     check("parameters works", "=" in pr, head(pr, 3))
