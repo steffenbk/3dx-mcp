@@ -44,7 +44,11 @@ def num(pattern, text):
 
 async def main():
     await server.focus_part("")
-    tree = await server.product_tree(depth=3, positions=False)
+    try:
+        tree = await server.product_tree(depth=3, positions=True)
+    except ToolError as e:
+        check("a product is the active tab", False, str(e))
+        return
     paths = re.findall(r"\[(\d+(?:/\d+)*)\]", tree)
     check("product is open with components", bool(paths), head(tree, 6))
     if not paths:

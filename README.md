@@ -17,6 +17,7 @@ Tested against 3DEXPERIENCE **R2026x** (Part Design). What works and what does n
 | Session | `catia_status`, `windows`, `activate_window` |
 | Platform | `platform_search` (find parts, products, 3D Shapes or drawings by title, id, owner or attribute; read-only), `platform_open` (load a hit into the session, so the tools work on any model; nothing on the platform changes) |
 | Inspect | `describe_part`, `parameters`, `feature_info`, `sketch_info`, `topology` (classified faces/edges), `find`, `get_selection` (with face/edge geometry), `product_tree`, `product_info` |
+| Products | `product_measure` (total and per-component volume, mass, COG in product coordinates), `focus_part` (inspect one component of an open product with the read tools; editing a component needs it open on its own) |
 | Measure | `measure` (inertia, principal axes, density), `bounding_box` (exact X/Y/Z), `distance` (clearance, crash-safe), `interference` (overlap volume), `section` (cross-section area) |
 | Change | `set_parameters`, `update_part`, `tree_edit` (rename/inactivate/delete/hide/colour…), `study` (what-if table over parameter values) |
 | Safety | `checkpoint`, `rollback`, `check_part` (health check) |
@@ -101,7 +102,7 @@ python tests/test_wide.py        # 30 checks
 ## Known limits (R2026x, this automation API)
 
 - File export (STEP/STL/…), drafts, knowledge rules/checks/design tables: the calls fail. Use `report` and `screenshot` instead.
-- Creating products and inserting components fail through the API, so assemblies can be read (`product_tree`) but not built. The bicycle example uses one body per component instead.
+- Creating products and inserting components fail through the API, so assemblies can be read (`product_tree`, `product_measure`, `focus_part`) but not built. Tools that change the model refuse on a component inside a product (untested there). The bicycle example uses one body per component instead.
 - `MeasurableBetween.DistanceMinTo(ref, None)` **crashes 3DEXPERIENCE**; the `distance` tool avoids it.
 - Closing a tab from automation blocks on CATIA's save prompt.
 - Nothing is saved to the 3DEXPERIENCE platform unless you save yourself.

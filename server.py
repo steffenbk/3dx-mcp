@@ -228,7 +228,11 @@ mcp = MCPServer(
         "failed features, broken sketches, dead formulas, loose/empty bodies; run it after a "
         "modelling job), windows / activate_window (list and switch CATIA tabs; tools work on "
         "the active tab), product_tree / product_info (assembly "
-        "structure, PLM attributes, component positions), "
+        "structure, PLM attributes, component positions), product_measure (assembly and "
+        "per-component volume/mass/COG in product coordinates), focus_part (point the read "
+        "tools - describe_part, parameters, measure, topology, feature_info, sketch_info, "
+        "bounding_box - at one component of the open product, in the part's own coordinates; "
+        "modifying tools refuse there: open the part on its own to edit), "
         "platform_search / platform_open (find objects on the 3DEXPERIENCE platform by title, "
         "id, owner or attribute and open one in the session: the way to work on any part or "
         "product, not only the one already open; opening changes nothing on the platform), "
@@ -2905,7 +2909,8 @@ def _reps(o, ref):
 
 
 def _position(path: str):
-    """(rotation 3x3 rows, origin mm) of an occurrence, absolute; None for the root."""
+    """(component X, Y, Z axis directions [3x3], origin mm) of an occurrence, absolute
+    (GetAbsComponents order); None for the root."""
     if not path:
         return None
     raw = _vbscript(_POS_VBS, "P", "vbscript", [path])
@@ -2941,7 +2946,7 @@ def _product_tree(depth: int, positions: bool, limit: int) -> str:
                 rot, org = _position(path)
                 ident = rot == [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
                 lines.append(f"{'  ' * level}    position: origin {org} mm"
-                             + ("" if ident else f", rotation rows {rot}"))
+                             + ("" if ident else f", axes X {rot[0]} Y {rot[1]} Z {rot[2]}"))
             except Exception as e:
                 lines.append(f"{'  ' * level}    position: unavailable ({_com_msg(e)})")
         if level < depth:
@@ -2960,8 +2965,9 @@ async def product_tree(depth: int = 10, positions: bool = True, limit: int = 300
     component occurrence with its reference name, instance name, PLM id, child count,
     3D Shape representations and absolute position (origin mm, rotation if not identity).
     The [1/2] path of each node is what product_info takes.
-    Tested on root nodes only: child occurrences and the position layout (9 rotation
-    values, then X/Y/Z origin) have not been checked against a real assembly yet."""
+    Position: origin, and when rotated the component's X/Y/Z axis directions in product
+    coordinates (a part point p maps to x*X + y*Y + z*Z + origin; verified 2026-12-16 on a
+    4-component product against CATIA's assembly COG, 0.02 mm)."""
     return _notes() + await _run("product_tree", _product_tree, depth, positions, limit)
 
 
@@ -2980,7 +2986,7 @@ def _product_info(path: str, attributes: list[str] | None) -> str:
                 f"{a}={_attr(inst, a)!r}" for a in ("V_Name", "PLM_ExternalID", "V_description")))
         pos = _safe(lambda: _position(path), None)
         if pos:
-            lines.append(f"Absolute position: origin {pos[1]} mm, rotation rows {pos[0]}")
+            lines.append(f"Absolute position: origin {pos[1]} mm, axes X {pos[0][0]} Y {pos[0][1]} Z {pos[0][2]}")
     lines.append(f"Shapes: {_reps(o, ref) or 'none'}")
     kids = _safe(lambda: o.Occurrences.Count, 0)
     lines.append(f"Children: {kids}")
@@ -3045,7 +3051,8 @@ def _focus(path: str) -> str:
              f"  Part: {part.Name}, {part.Bodies.Count} bodies"]
     pos = _safe(lambda: _position(path), None)
     if pos:
-        lines.append(f"  position in the product: origin {pos[1]} mm, rotation rows {pos[0]}")
+        lines.append(f"  position in the product: origin {pos[1]} mm, axes X {pos[0][0]} Y {pos[0][1]} "
+                     f"Z {pos[0][2]} (part point p -> x*X + y*Y + z*Z + origin)")
     ine = _safe(lambda: _occ_inertia(o), None)
     if isinstance(ine, dict):
         lines.append(f"  in the product: volume {ine['volume_mm3']} mm3, mass {ine['mass_kg']} kg, "
@@ -3532,6 +3539,17 @@ e = db.Results.Item(1); e.GetAttributeValue("PLM_ExternalID")   # C_modified is 
 me = catia.GetSessionService("PnOService").Person.PersonID      # for owner criteria
 catia.GetSessionService("PLMOpenService").PLMOpen(e)            # opens a tab; nothing saved''',
 
+    "product": '''# Prefer product_tree / product_measure / focus_part. In code (tested R2026x):
+root = ed.GetService("PLMProductService").RootOccurrence
+occ = root.Occurrences.Item(1)                                   # component [1]
+rr = occ.RepOccurrences.Item(1).RelatedRepInstance.ReferenceInstanceOf   # its 3D Shape (VPMRepReference)
+p = rr.GetItem("Part")                                           # its Part (= component_part("1"))
+ie = ed.GetService("InertiaService").GetInertiaElement(occ)      # assembly coordinates (root = whole product)
+# Part-level measures (InertiaService on p, MeasurableService, faces()) are in the PART's coordinates.
+# Position (product_tree): origin + component axes X, Y, Z: assembly = x*X + y*Y + z*Z + origin.
+# ProductSessionService.Shape3Ds lists every 3D Shape in the SESSION, not per product.
+# Instances.Add / PLMCreate("VPMReference") fail: products cannot be built through the API.''',
+
     "visuals": '''sel.Clear(); sel.Add(find("Pad.1"))
 sel.VisProperties.SetRealColor(200, 60, 60, 0)    # r, g, b, inheritance
 sel.VisProperties.SetRealOpacity(128, 0)
@@ -3629,6 +3647,7 @@ def feature_map() -> str:
 QUICK_START = """Quick start (any MCP client / model):
 1. catia_status -> is CATIA running, which tab is active (windows / activate_window to switch).
    Nothing open yet? platform_search(name="bracket") then platform_open(row=1) loads it.
+   A product is open? product_tree, product_measure, focus_part('1') to inspect a component.
 2. describe_part -> tree, volume, failed features. parameters -> named dimensions.
 3. Before changing anything: checkpoint. After: check_part. Undo: rollback.
 4. Change dimensions: set_parameters({"Pad.1\\\\FirstLimit\\\\Length": "45"}) (values as text, mm/deg).

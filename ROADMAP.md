@@ -27,9 +27,9 @@ The server is strong at single-part work: inspection, verified modelling, measur
 |---|---|---|---|
 | **Search the platform** (`platform_search`) | `Search` service, `DatabaseSearch` (BaseType, AddEasyCriteria / AddExtendedCriteria, SortBy, NextPage, Results) | **DONE 2026-12-16** | Built and tested (`tests/test_platform.py`): title / id / mine / attributes, products, 3D Shapes, drawings, sort, paging |
 | **Open a search hit** (`platform_open`) | `PLMOpenService.PLMOpen(entity)` / `PLMOpenInNewWindow`, `getLastError` | **DONE 2026-12-16** | Opened an owned 3D Part in 10 s; it lands in Part Design and `describe_part` works on it. Opening a product, a 3D Shape alone, a drawing and `new_window=True` are not tested yet |
-| **Part tools inside an open product** | `ProductSessionService.Shape3Ds`, then `Shape3D.Part` | IN TLB | Would let describe/measure/check run on every part of an assembly without switching tabs. Whether that Part can be edited from there is untested |
-| **Product-aware tools** | `PLMProductService.RootOccurrence`, then `Occurrences`, `RepOccurrences`, `Position` | partly done (`product_tree`) | Children and `Position.GetAbsComponents` are still untested, because no assembly with children existed (FEATURE_MAP.md) |
-| **Assembly mass, COG and box** | `InertiaService.GetInertiaElement(occurrence)` | IN TLB (argument type not checked) | Per component and total, the product version of `measure` |
+| **Part tools inside an open product** (`focus_part`) | occurrence → `RepOccurrences` → `RelatedRepInstance.ReferenceInstanceOf.GetItem("Part")` (`Shape3Ds` turned out to be session-wide) | **DONE 2026-12-16** (read tools) | describe_part, parameters, measure, topology, feature_info, sketch_info, bounding_box work on a component, in part coordinates. Editing a component inside the product is untested, so modifying tools refuse there; open the part on its own to edit |
+| **Product-aware tools** | `PLMProductService.RootOccurrence`, then `Occurrences`, `RepOccurrences`, `Position` | **DONE 2026-12-16** | Children and positions verified on a real 4-component product. The rotation values were mislabelled as rows; they are the component's X/Y/Z axes (fixed) |
+| **Assembly mass and COG** (`product_measure`) | `InertiaService.GetInertiaElement(occurrence)` | **DONE 2026-12-16** | Total and per component, product coordinates; components sum to the total exactly. An X/Y/Z box for the whole product is not done yet |
 | **Clash between components** | per-part copy into a scratch part, or `MeasureService.GetMeasureBetween` on occurrences | untested | Today `interference` and `distance` work only between bodies of one part |
 | **Large models** | `report=False`, paged tree, limits | partly done | Needs a test on a real large part (many features, GSD-heavy) for speed and timeouts |
 
@@ -78,7 +78,7 @@ Other CAD MCP servers do not do this kind of checking. The SolidWorks servers li
 ## Next tests (need you to open things)
 
 1. **A Part open** (any real part): `PartServices.GetSubElements`, `CreateReferenceFromBRepName`, `MATPLMService.GetMaterialCore`, `Part.Density`, `Part.AnnotationSets`.
-2. **A product with at least two children open**: `Shape3Ds` to `Part`, `Position.GetAbsComponents`, `GetItem("CATEngConnections")`, InertiaService on an occurrence.
+2. **A product with at least two children open**: done for parts, positions and mass (2026-12-16). Still open: `GetItem("CATEngConnections")` (engineering connections) on a product that has some, and sub-assemblies (depth > 1).
 3. **Your go-ahead** before `PLMOpen` on a search hit (loads data into the session) and before `PLMCreate("Drawing")` (makes a new unsaved object, like the 3D Shapes the tests already make).
 
 ## Sources
