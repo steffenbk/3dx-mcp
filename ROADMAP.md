@@ -50,7 +50,7 @@ The server is strong at single-part work: inspection, verified modelling, measur
 
 | Capability | API route | Status | Notes |
 |---|---|---|---|
-| **Drawings** | `PLMNewService.PLMCreate("Drawing", ed)`, then `DrawingRoot.Sheets`, `DrawingViews.AddFrontView` / `AddProjectionView` / `AddIsometricView`, `DrawingSheet.GenerateDimensions`, `PrintToFile` | IN TLB; the "Drawing" type string is a guess | `PLMCreate("3DShape")` already works, so a standalone Drawing is worth one test. FEATURE_MAP.md lists drawings as "not tested on purpose", not as failed |
+| **Drawings** | `PLMNewService.PLMCreate("Drawing", ed)`, then `DrawingDefineGenView.DefineFrontView` / `DefineProjectionView` / `DefineIsometricView`, `DrawingSheet.GenerateDimensions`, `PrintToFile` | **Drawing tab works; linked views BLOCKED** (tested 2026-12-16 by the drawing session) | Creating a Drawing tab works. `AddFrontView` makes an empty view that is not linked to the 3D. `DefineFrontView` with `Nothing` for the view properties is accepted without a crash, but fails for every part and product instance tried. The drawing probably needs to be in the product's context, which automation cannot set up here (FEATURE_MAP.md). Working fallback: `examples/drawing2d.py` builds an A3 drawing (SVG/PDF/PNG) from the B-rep without the drafting API; it could become a tool |
 | **Kinematics** | `KinMechanism.RunCommand(cmd, value)`, `Commands`, `Joints`, `PrepareSimulation` / `RunSimulation` | IN TLB | Drive a mechanism through its range and check clearance at each step |
 | **Knowledge rules and checks, second route** | `KnowledgeObjects.GetKnowledgeRootSet`; Expert rule bases (`ExpertRuleBase`, `ExpertRuleSet.CreateCheck` / `CreateRule`, `Solve`) | IN TLB | The V5 `Relations.CreateCheck` / `CreateProgram` fail (BLOCKED). Licence or role is suspected but not verified |
 | Assembly patterns | `AssemblyServices.CreatePatternInstances` | IN TLB (service not at session level) | Only useful once inserting components works |
@@ -69,11 +69,12 @@ The server is strong at single-part work: inspection, verified modelling, measur
 ## No route found
 
 - **STEP / STL / IGES export**: no exchange service exists (every name above failed), and `ExportData` fails (FEATURE_MAP.md). The forums agree there is no V6 `ExportData` equivalent. The platform route is the batch tool `DataExchangePLMBatch`, a separate program, not COM. Possible later: start it with `SystemService.ExecuteBackgroundProcessus`, if its command line is documented for this install (not checked).
+- **Drawing views linked to the 3D model**: `DefineFrontView` fails for every instance list tried (FEATURE_MAP.md). Use the B-rep drawing in `examples/drawing2d.py` instead.
 - **Closing tabs** (save prompt blocks the call) and **dialogs** (`MsgBox`, `StartCommand`): leave them out.
 
 ## How this compares with other CAD MCP servers
 
-Other CAD MCP servers do not do this kind of checking. The SolidWorks servers list 88 to 90 tools, the FreeCAD "robust" server has undo, export and a parts library, and Fusion and Onshape have official servers with mates and cloud data. No public CATIA or 3DEXPERIENCE MCP server came up. This server already beats them on checking: change reports, checkpoint/rollback, health check, verified volumes. Where it falls behind is **assemblies (mates and inserting components), export and drawings**. Of those, only mates (engineering connections) and drawings have an API route on this install.
+Other CAD MCP servers do not do this kind of checking. The SolidWorks servers list 88 to 90 tools, the FreeCAD "robust" server has undo, export and a parts library, and Fusion and Onshape have official servers with mates and cloud data. No public CATIA or 3DEXPERIENCE MCP server came up. This server already beats them on checking: change reports, checkpoint/rollback, health check, verified volumes. Where it falls behind is **assemblies (mates and inserting components), export and drawings**. Of those, only mates (engineering connections) still have an untested API route on this install. Drawing views linked to the 3D are blocked through the API, but a working route bypasses the drafting API (`examples/drawing2d.py`).
 
 ## Next tests (need you to open things)
 
