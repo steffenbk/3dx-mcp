@@ -21,7 +21,7 @@ Tested against 3DEXPERIENCE **R2026x** (Part Design). What works and what does n
 | Measure | `measure` (inertia, principal axes, density), `bounding_box` (exact X/Y/Z), `distance` (clearance, crash-safe), `interference` (overlap volume), `section` (cross-section area) |
 | Change | `set_parameters`, `update_part`, `tree_edit` (rename/inactivate/delete/hide/colour…), `study` (what-if table over parameter values) |
 | Safety | `checkpoint`, `rollback`, `check_part` (health check) |
-| Output | `screenshot` (named views or a multi-view sheet, cropped), `report` (Markdown report with views, mass, size, features, formulas) |
+| Output | `screenshot` (named views or a multi-view sheet, cropped), `report` (Markdown report with views, mass, size, features, formulas), `drawing` (A3 2D drawing as SVG/PDF/PNG, see below) |
 | Code | `execute_python` (with preloaded helpers), `run_vbscript`, `list_api` (real member names from the installed type libraries), `recipes` (tested snippets) |
 | Start | `guide` (workflow and rules, for clients that do not show server instructions) |
 
@@ -39,10 +39,28 @@ hole(top, at=(40, 20, 20), diameter=6, depth=8, kind="counterbored", head_diamet
 fillet_face("Base", "-z", 1)
 ```
 
+## 2D drawings
+
+CATIA's own drawing views cannot be linked to the 3D model through automation on this install (see [FEATURE_MAP.md](FEATURE_MAP.md)), so the `drawing` tool generates the drawing itself from the part's exact edges. It produces an A3 sheet as SVG (editable text), PDF and PNG, containing:
+
+- front, top and left views (ISO first angle), at a scale chosen to fit;
+- hidden edges dashed, cylinder outlines and fillet roundings, centre marks;
+- overall and position dimensions;
+- hole, counterbore, boss and slot callouts, corner and fillet radii;
+- an iso picture and a title block.
+
+Holes and solid material are told apart by the feature that made each face (Pad vs Hole/Pocket). The tool works best on prismatic, plate-like parts with holes along Z, so check each drawing before use.
+
+```
+drawing(title="Mounting plate", material="Aluminium 6082-T6")
+```
+
+![generated drawing](examples/drawing/mounting_plate.png)
+
 ## Requirements
 
 - Windows, 3DEXPERIENCE with CATIA running and logged in (the server attaches to it; it never starts 3DEXPERIENCE).
-- Python 3.10+ with `pip install -r requirements.txt` (`mcp` 2.3+, `pywin32`, `Pillow`).
+- Python 3.10+ with `pip install -r requirements.txt` (`mcp` 2.3+, `pywin32`, `Pillow`, and `matplotlib` for the `drawing` tool).
 
 ## Setup: works with any MCP client and model
 

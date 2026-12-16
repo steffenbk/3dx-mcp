@@ -252,7 +252,9 @@ mcp = MCPServer(
         "at a plane), tree_edit (rename/inactivate/activate/"
         "delete/hide/show/color/opacity by name), measure(density=) for mass of a given "
         "material, report (Markdown report with views, mass, size, features, formulas, health "
-        "check: use it instead of drawings/export, which are unavailable). "
+        "check), drawing (A3 2D drawing generated from the exact edges: views, hidden lines, "
+        "dimensions, hole/slot callouts, title block; use it and report instead of CATIA drawings/export, "
+        "which cannot be driven from automation here). "
         "Hidden bodies do not count in part volume/mass. "
         "Use execute_python for everything else; `catia` is the Application, and helpers "
         "part, ed, sel, sf, hsf, ref(), faces(), edges(), vol(), find(), delete(), "
@@ -2478,6 +2480,43 @@ async def tree_edit(action: str, names: list[str], new_name: str = "") -> str:
     change. Take a checkpoint before deleting: rollback cannot restore deleted items.
     Note: a hidden body no longer counts in the part's volume/mass/COG."""
     return _notes() + await _run("tree_edit", _reported, _tree_edit, action, names, new_name)
+
+
+# ---------------------------------------------------------------- 2D drawing (generated)
+def _drawing(title: str, material: str, folder: str):
+    try:
+        import drawing2d
+    except ImportError as e:
+        raise ToolError(f"drawing needs matplotlib: pip install matplotlib ({e})") from e
+    drawing2d.bind(sys.modules[__name__])
+    part = _need_part()
+    if _safe(lambda: part.IsUpToDate(part), True) is False:
+        raise ToolError("The part is not up to date; run update_part first.")
+    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in part.Name)
+    out = Path(folder) if folder else HERE / "drawings" / f"{safe}_{time.strftime('%Y%m%d_%H%M%S')}"
+    stem, data, cyls, scale = drawing2d.run(str(out), title, material)
+    from PIL import Image as PImage
+    prev = f"{stem}_preview.jpg"
+    im = PImage.open(f"{stem}.png").convert("RGB")
+    im.thumbnail((1600, 1600))
+    im.save(prev, quality=85)
+    return stem, scale, len(data["edges"]), len(cyls), prev
+
+
+@_tool(READ)
+async def drawing(title: str = "", material: str = "", folder: str = "") -> list:
+    """2D engineering drawing of the active Part, generated from its exact edges (CATIA's
+    own drawing views cannot be linked from automation on this install): A3 sheet with
+    front, top and left views (ISO first angle, scale chosen to fit), hidden edges dashed,
+    cylinder silhouettes and fillet roundings, centre marks, overall and position
+    dimensions, hole / counterbore / boss / slot callouts, corner and fillet radii, an iso
+    picture and a title block (title, material). Writes SVG, PDF and PNG to `folder`
+    (default drawings/<part>_<time>/ next to the server) and returns a preview. Best on
+    prismatic, plate-like parts with holes along Z: check the drawing before use."""
+    stem, scale, n_edges, n_cyl, prev = await _run("drawing", _drawing, title, material, folder)
+    return [Image(path=prev),
+            f"Drawing written: {stem}.pdf / .svg / .png (+ iso.jpg)\n"
+            f"Scale {scale}:1, A3, ISO first angle; {n_edges} edges, {n_cyl} cylinders recognised."]
 
 
 # ---------------------------------------------------------------- report

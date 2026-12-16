@@ -4,3 +4,4 @@ __pycache__/
 *.bak*
 reports/
 tests/sheet.jpg
+drawings/
