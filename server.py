@@ -32,6 +32,30 @@ import win32com.client
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from typing import Annotated
+from pydantic import BeforeValidator
+
+
+def _str_map(v):
+    """Accept numbers/booleans from any client but publish a plain string schema."""
+    return {str(k): (str(x).lower() if isinstance(x, bool) else str(x)) for k, x in v.items()} \
+        if isinstance(v, dict) else v
+
+
+def _str_list(v):
+    return [str(x) for x in v] if isinstance(v, (list, tuple)) else v
+
+
+StrMap = Annotated[dict[str, str], BeforeValidator(_str_map)]
+StrList = Annotated[list[str], BeforeValidator(_str_list)]
+
+
+def _num(s):
+    """float for '45', '12.5', '-3' (CATIA's own parser uses the Windows decimal comma)."""
+    try:
+        return float(str(s).strip().replace(",", "."))
+    except ValueError:
+        return None
 
 HERE = Path(__file__).resolve().parent
 # Type libraries for list_api: CATIA_TLB_DIR, else found from the running session's CATDLLPath.
@@ -129,19 +153,52 @@ def _typename(o) -> str:
         return "?"
 
 
-def _active_part():
-    """The active Part, or None when the active object is not a Part."""
+def _tab_part():
+    """The active tab's Part, or None when the active object is not a Part."""
     obj = _safe(lambda: _app().ActiveEditor.ActiveObject, None)
     if obj is None or _safe(lambda: obj.MainBody, None) is None:
         return None
     return obj
 
 
-def _need_part():
-    part = _active_part()
-    if part is None:
-        raise ToolError("The active object is not a Part. Open a 3D Shape in Part Design.")
-    return part
+def _focus_part():
+    """Part of the component chosen with focus_part, while its product tab is active."""
+    f = _state.get("focus")
+    if not f:
+        return None
+    app = _app()
+    root = _safe(lambda: app.ActiveEditor.GetService("PLMProductService").RootOccurrence.Name, None)
+    if root != f["root"] or _safe(lambda: app.ActiveWindow.Caption, None) != f["window"]:
+        return None
+    return _safe(lambda: _part_at(f["path"])[0], None)
+
+
+def _active_part():
+    """The active Part: the tab's own Part, else the focused component of the active product."""
+    part = _tab_part()
+    return part if part is not None else _focus_part()
+
+
+def _need_part(write: bool = False):
+    part = _tab_part()
+    if part is not None:
+        return part
+    part = _focus_part()
+    if part is not None:
+        if write:
+            raise ToolError(
+                f"The target is component [{_state['focus']['path']}] of a product (focus_part). "
+                "Tools that change the model are not offered inside a product yet (untested). "
+                "Open the part on its own to edit it: platform_open(id='<its 3sh- id>') "
+                "(focus_part shows the id), then work in that tab.")
+        return part
+    if _safe(lambda: _app().ActiveEditor.GetService("PLMProductService").RootOccurrence, None) is not None \
+            and _safe(lambda: _app().ActiveEditor.ActiveObject.MainBody, None) is None:
+        raise ToolError("The active tab is a product, not a Part. Use product_tree, then "
+                        "focus_part('<path>') to inspect one component with the part tools, or "
+                        "product_measure for assembly mass/COG.")
+    raise ToolError("The active object is not a Part. Open a 3D Shape in Part Design "
+                    "(platform_search / platform_open can load one).")
 
 
 def _short(full: str) -> str:
@@ -172,6 +229,9 @@ mcp = MCPServer(
         "modelling job), windows / activate_window (list and switch CATIA tabs; tools work on "
         "the active tab), product_tree / product_info (assembly "
         "structure, PLM attributes, component positions), "
+        "platform_search / platform_open (find objects on the 3DEXPERIENCE platform by title, "
+        "id, owner or attribute and open one in the session: the way to work on any part or "
+        "product, not only the one already open; opening changes nothing on the platform), "
         "find (search the tree, optionally highlight in CATIA), screenshot (named views or a "
         "multi-view sheet), recipes (tested code snippets: call it before writing feature code). "
         "Take a checkpoint before any multi-step modelling job. For modelling use the "
@@ -1253,6 +1313,7 @@ def _exec_python(code: str, reset: bool, report: bool) -> str:
     with contextlib.suppress(Exception):   # runtime only (e.g. no Part open); syntax checked at import
         exec(_HELPERS_CODE, g)
     g["_resolve_param"] = _resolve_param
+    g["component_part"] = lambda path: _part_at(path)[0]   # Part of product component '1', '1/2'
     g["_paste_copy"] = lambda body: _paste_copy(g["part"], body)
     g["_topo_data"] = _topo_data
     g["pick_face"] = lambda target, side=None, kind=None, near=None: \
@@ -1396,18 +1457,30 @@ def _update_and_check(part) -> str:
         return f"part.Update() FAILED: {_com_msg(e)}"
 
 
+def _assign(p, val):
+    """Set a parameter from a number, bool or string ('45', '12.5', '25mm', '30deg', 'true')."""
+    kind = _typename(p)
+    if isinstance(val, bool) or (isinstance(val, str) and val.strip().lower() in ("true", "false")
+                                 and "Bool" in kind):
+        p.Value = val if isinstance(val, bool) else val.strip().lower() == "true"
+        return
+    if "Str" in kind:
+        p.Value = str(val)
+        return
+    n = float(val) if isinstance(val, (int, float)) else _num(val)
+    if n is not None:
+        p.Value = n            # model units: mm, deg
+    else:
+        p.ValuateFromString(str(val))
+
+
 def _set_params(values: dict, update: bool) -> str:
-    part = _need_part()
+    part = _need_part(write=True)
     lines = []
     for name, val in values.items():
         p = _resolve_param(part, name)
         old = _safe(lambda: p.ValueAsString())
-        if isinstance(val, (int, float)) and not isinstance(val, bool):
-            p.Value = float(val)
-        elif isinstance(val, bool):
-            p.Value = val
-        else:
-            p.ValuateFromString(str(val))
+        _assign(p, val)
         lines.append(f"{_short(p.Name)}: {old} -> {_safe(lambda: p.ValueAsString())}")
     if update:
         lines.append(_update_and_check(part))
@@ -1415,7 +1488,7 @@ def _set_params(values: dict, update: bool) -> str:
 
 
 @_tool(WRITE)
-async def set_parameters(values: dict[str, str | float | bool], update: bool = True) -> str:
+async def set_parameters(values: StrMap, update: bool = True) -> str:
     """Set one or more parameters of the active Part, then update and report the change.
 
     values: {name: value}. Name is a full path ('PartBody\\Pad.1\\FirstLimit\\Length'), or
@@ -1443,7 +1516,7 @@ def _delete_objs(objs):
 
 
 def _update_part(delete_failed: bool) -> str:
-    part = _need_part()
+    part = _need_part(write=True)
     lines = [_update_and_check(part)]
     items = _walk(part)
     bad = [(k, o) for k, o, kind in items
@@ -1501,7 +1574,7 @@ def _rollback(name: str, dry_run: bool) -> str:
     cp = _state["checkpoints"].get(name)
     if cp is None:
         raise ToolError(f"No checkpoint '{name}'. Have: {list(_state['checkpoints']) or 'none'}")
-    part = _need_part()
+    part = _need_part(write=True)
     if part.Name != cp["part"]:
         raise ToolError(f"Checkpoint '{name}' was taken on '{cp['part']}', the active part is '{part.Name}'.")
     items = _walk(part, limit=10 ** 9)
@@ -1601,15 +1674,9 @@ s = s & N(a(i))
 Next
 J = s
 End Function
-Function M(target)
-Dim ed, part, o, ie, ib, mm(8), pm(2), ax(8), bo(2), bl(2)
+Function M(o)
+Dim ed, ie, ib, mm(8), pm(2), ax(8), bo(2), bl(2)
 Set ed = CATIA.ActiveEditor
-Set part = ed.ActiveObject
-If target = "" Then
-Set o = part
-Else
-Set o = part.FindObjectByName(target)
-End If
 Set ie = ed.GetService("InertiaService").GetInertiaElement(o)
 ie.GetInertiaMatrix mm
 ie.GetPrincipalMoments pm
@@ -1681,6 +1748,15 @@ def _measure(target: str, density: float = 0.0) -> str:
     lines = [f"Target: {target or part.Name} ({_typename(obj)})"]
     ine = _inertia(obj)
     lines.append(f"Inertia: {ine}")
+    if _tab_part() is None and _state.get("focus"):   # component of a product (focus_part)
+        path = _state["focus"]["path"]
+        lines.append(f"(component [{path}] of the active product: values here are in the part's own "
+                     "coordinates)")
+        if not target:
+            occ = _safe(lambda: _occ_inertia(_occ_at(path)), None)
+            if isinstance(occ, dict):
+                lines.append(f"In the product: COG {occ['cog_mm']} mm (assembly coordinates), "
+                             f"mass {occ['mass_kg']} kg")
     if density:
         lines.append(f"Mass at {density:g} kg/m3: {round(ine['volume_mm3'] * 1e-9 * density, 6)} kg "
                      f"(CATIA's own mass uses its material density: {ine['mass_kg']} kg)")
@@ -1690,7 +1766,7 @@ def _measure(target: str, density: float = 0.0) -> str:
     except Exception as e:
         lines.append(f"X/Y/Z box unavailable: {_com_msg(e)}")
     try:
-        raw = _vbscript(_MEASURE_VBS, "M", "vbscript", [target])
+        raw = _vbscript(_MEASURE_VBS, "M", "vbscript", [obj])
         mm, pm, ax, bo, bl = ([float(x) for x in s.split(";")] for s in raw.split("|"))
         lines.append("Inertia matrix about COG (kg*mm2): "
                      + str([[round(mm[r * 3 + c] * 1e6, 3) for c in range(3)] for r in range(3)]))
@@ -1804,7 +1880,7 @@ def _screenshot(view: str, views: list[str] | None, reframe: bool, size: int, hi
         raise ToolError(f"Unknown view(s) {bad}. Use: current, {', '.join(VIEWS)}")
     tmp = tempfile.gettempdir()
     restore_cam = None
-    part = _active_part()
+    part = _tab_part()
     planes_saved = None
     shots = []
     win = app.ActiveWindow
@@ -1919,8 +1995,8 @@ def _autocrop(im, pad=30):
 
 
 @_tool(READ)
-async def screenshot(view: str = "current", views: list[str] | None = None, reframe: bool = False,
-                     size: int = 1200, hide_planes: bool = True) -> Image:
+async def screenshot(view: str = "current", views: list[str] = [], reframe: bool = False,  # noqa: B006
+                     size: int = 1200, hide_planes: bool = True) -> list:
     """Capture the 3D viewer, cropped to the model and scaled to `size` px.
 
     view: 'current' (as the user sees it) or a named view: iso, iso2, top, bottom,
@@ -1930,8 +2006,13 @@ async def screenshot(view: str = "current", views: list[str] | None = None, refr
     planes during capture so the model fills the frame). reframe=True fits all in
     'current' and leaves the view fitted.
     """
-    path = await _run("screenshot", _screenshot, view, views, reframe, size, hide_planes)
-    return Image(path=path)
+    path = await _run("screenshot", _screenshot, view, list(views) or None, reframe, size, hide_planes)
+    keep = os.path.join(tempfile.gettempdir(), f"catia_mcp_{time.strftime('%Y%m%d_%H%M%S')}.jpg")
+    with contextlib.suppress(Exception):
+        import shutil
+        shutil.copy(path, keep)
+    # image for clients that show images, plus a path for clients that only read text
+    return [Image(path=path), f"Saved: {keep}"]
 
 
 # ---------------------------------------------------------------- selection
@@ -2177,7 +2258,7 @@ def _pick_edge(part, target, kind=None, direction=None, near=None):
 
 # ---------------------------------------------------------------- design study
 def _study(parameter: str, values: list, box: bool) -> str:
-    part = _need_part()
+    part = _need_part(write=True)
     p = _resolve_param(part, parameter)
     if _safe(lambda: p.OptionalRelation, None) is not None:
         raise ToolError(f"{_short(p.Name)} is driven by a relation; study the parameter that drives it.")
@@ -2187,10 +2268,7 @@ def _study(parameter: str, values: list, box: bool) -> str:
     try:
         for v in values:
             try:
-                if isinstance(v, str):
-                    p.ValuateFromString(v)
-                else:
-                    p.Value = float(v)
+                _assign(p, v)
                 part.Update()
                 i = _inertia(part)
                 row = f"{p.ValueAsString()} | {i['volume_mm3']} | {i['area_mm2']} | {i['mass_kg']} | {i['cog_mm']}"
@@ -2210,7 +2288,7 @@ def _study(parameter: str, values: list, box: bool) -> str:
 
 
 @_tool(WRITE)
-async def study(parameter: str, values: list[float | str], box: bool = False) -> str:
+async def study(parameter: str, values: StrList, box: bool = False) -> str:
     """What-if table: set `parameter` (name as in set_parameters) to each value, update,
     and record volume, area, mass and COG (box=True also the exact X/Y/Z size). Values
     that make the part fail are marked FAILED. The original value is always restored."""
@@ -2229,7 +2307,7 @@ def _paste_copy(part, body):
 
 
 def _interference(body_a: str, body_b: str) -> str:
-    part = _need_part()
+    part = _need_part(write=True)
     a, b = part.Bodies.Item(body_a), part.Bodies.Item(body_b)
     va, vb = _inertia(a)["volume_mm3"], _inertia(b)["volume_mm3"]
     iw = _safe(lambda: part.InWorkObject, None)
@@ -2345,7 +2423,7 @@ async def section(plane: str = "xy", offset: float = 0.0, body: str = "") -> str
 
 # ---------------------------------------------------------------- tree edits
 def _tree_edit(action: str, names: list[str], new_name: str) -> str:
-    part = _need_part()
+    part = _need_part(write=True)
     sel = _app().ActiveEditor.Selection
     out = []
     objs = [(n, part.FindObjectByName(n)) for n in names]
@@ -2401,7 +2479,7 @@ async def tree_edit(action: str, names: list[str], new_name: str = "") -> str:
 # ---------------------------------------------------------------- report
 def _report(folder: str, density: float) -> str:
     import shutil
-    part = _need_part()
+    part = _need_part(write=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in part.Name)
     out = Path(folder) if folder else HERE / "reports" / f"{safe}_{stamp}"
@@ -2462,7 +2540,7 @@ async def report(folder: str = "", density: float = 0.0) -> str:
 
 # ---------------------------------------------------------------- part health check
 def _check_part() -> str:
-    part = _need_part()
+    part = _need_part(write=True)
     issues, notes = [], []
     try:
         part.Update()
@@ -2676,10 +2754,8 @@ Dim c(1)
 p.GetCoordinates c
 C2 = N(c(0)) & "," & N(c(1))
 End Function
-Function S(name)
-Dim part, sk, ge, i, e, t, out, ax(8), c(1), k
-Set part = CATIA.ActiveEditor.ActiveObject
-Set sk = part.FindObjectByName(name)
+Function S(sk)
+Dim ge, i, e, t, out, ax(8), c(1), k
 sk.GetAbsoluteAxisData ax
 out = "AXIS"
 For k = 0 To 8
@@ -2720,7 +2796,7 @@ def _sketch_info(name: str) -> str:
         raise ToolError(f"'{name}' is a {_typename(sk)}, not a Sketch")
     lines = [f"Sketch {name}"]
     try:
-        raw = _vbscript(_SKETCH_VBS, "S", "vbscript", [name])
+        raw = _vbscript(_SKETCH_VBS, "S", "vbscript", [sk])
         rows = raw.split("\n")
         ax = [float(x) for x in rows[0].split(";")[1:]]
         lines.append(f"Absolute axis: origin {_r(ax[0:3])}  H {_r(ax[3:6], 4)}  V {_r(ax[6:9], 4)}")
@@ -2912,12 +2988,333 @@ def _product_info(path: str, attributes: list[str] | None) -> str:
 
 
 @_tool(READ)
-async def product_info(path: str = "", attributes: list[str] | None = None) -> str:
+async def product_info(path: str = "", attributes: list[str] = []) -> str:  # noqa: B006
     """Attributes of one product node: reference (V_Name, PLM_ExternalID, description,
     usage, version, maturity, ...), instance name, absolute position and shapes.
     path: '' for the root, '1' for its first child, '1/2' for that child's second child
     (as shown by product_tree). attributes: other attribute names to read."""
     return _notes() + await _run("product_info", _product_info, path, attributes)
+
+
+# ---------------------------------------------------------------- components of a product
+# Tested 2026-12-16 (R2026x) on a 4-component product: occurrence -> RepOccurrences(i)
+# .RelatedRepInstance.ReferenceInstanceOf (VPMRepReference) .GetItem("Part") gives the
+# component's Part; read calls, MeasurableService and Topology search work on it from the
+# product editor, in the PART's own coordinates. InertiaService.GetInertiaElement(occurrence)
+# gives volume/mass/COG in ASSEMBLY coordinates (root occurrence = whole product, sum of
+# the components). ProductSessionService.Shape3Ds lists every 3D Shape in the SESSION,
+# not per product, so it is not used here.
+def _part_at(path: str):
+    """(Part, VPMRepReference, occurrence) of the component at product path '1', '1/2'."""
+    if not path:
+        raise ToolError("Give a component path ('1', '1/2') from product_tree; the root is the "
+                        "product itself (use product_measure for it).")
+    o = _occ_at(path)
+    reps = _safe(lambda: o.RepOccurrences, None)
+    for i in range(1, int(_safe(lambda: reps.Count, 0)) + 1):
+        rr = _safe(lambda i=i: reps.Item(i).RelatedRepInstance.ReferenceInstanceOf, None)
+        p = _safe(lambda rr=rr: rr.GetItem("Part"), None) if rr is not None else None
+        if p is not None:
+            return p, rr, o
+    kids = _safe(lambda: o.Occurrences.Count, 0)
+    raise ToolError(f"Component [{path}] has no 3D Shape with a Part"
+                    + (f" (it is a sub-assembly with {kids} children: give one of them, e.g. "
+                       f"'{path}/1')." if kids else " (shape not loaded, or not a 3D Shape)."))
+
+
+def _occ_inertia(o) -> dict:
+    ie = _app().ActiveEditor.GetService("InertiaService").GetInertiaElement(o)
+    return {"volume_mm3": round(ie.GetVolume() * 1e9, 3), "mass_kg": round(ie.GetMass(), 4),
+            "cog_mm": [round(c * 1000, 3) for c in ie.GetCOGPosition()]}
+
+
+def _focus(path: str) -> str:
+    app = _app()
+    if not path:
+        _state.pop("focus", None)
+        return "Focus cleared: the part tools work on the active tab's own Part again."
+    root = _root_occ()
+    part, rr, o = _part_at(path)
+    _state["focus"] = {"path": path.strip("/"), "root": _safe(lambda: root.Name, None),
+                       "window": _safe(lambda: app.ActiveWindow.Caption, None)}
+    inst = _safe(lambda: o.InstanceOccurrenceOf, None)
+    ref = _occ_ref(o, False)
+    lines = [f"Focus: component [{path}] {_attr(ref, 'V_Name') if ref is not None else '?'} "
+             f"(instance {_safe(lambda: inst.Name) if inst is not None else '?'})",
+             f"  3D Shape: {_attr(rr, 'V_Name')}  id={_attr(rr, 'PLM_ExternalID')}",
+             f"  Part: {part.Name}, {part.Bodies.Count} bodies"]
+    pos = _safe(lambda: _position(path), None)
+    if pos:
+        lines.append(f"  position in the product: origin {pos[1]} mm, rotation rows {pos[0]}")
+    ine = _safe(lambda: _occ_inertia(o), None)
+    if isinstance(ine, dict):
+        lines.append(f"  in the product: volume {ine['volume_mm3']} mm3, mass {ine['mass_kg']} kg, "
+                     f"COG {ine['cog_mm']} mm (assembly coordinates)")
+    lines.append("Read tools now work on this Part while this product tab is active: describe_part, "
+                 "parameters, feature_info, sketch_info, topology, measure, bounding_box, distance, "
+                 "find. Their coordinates are the PART's own, not the product's. Tools that change "
+                 "the model refuse here; to edit, open the shape on its own with "
+                 f"platform_open(id='{_attr(rr, 'PLM_ExternalID')}', type='shape'). "
+                 "focus_part('') clears.")
+    return "\n".join(lines)
+
+
+@_tool(READ)
+async def focus_part(path: str = "") -> str:
+    """Point the part tools at one component of the active product (3DEXPERIENCE Physical
+    Product). path: as shown by product_tree ('1', '1/2'); '' clears the focus.
+    While that product tab is active, describe_part, parameters, feature_info, sketch_info,
+    topology, measure, bounding_box, distance and find work on the component's Part (in
+    the part's own coordinates). Tools that change the model refuse; open the part on its
+    own to edit it. Also reports the component's position and its mass/COG in the product."""
+    return _notes() + await _run("focus_part", _focus, path)
+
+
+def _product_measure(depth: int) -> str:
+    root = _root_occ()
+    tot = _occ_inertia(root)
+    lines = [f"Product total: volume {tot['volume_mm3']} mm3, mass {tot['mass_kg']} kg, "
+             f"COG {tot['cog_mm']} mm (assembly coordinates; hidden components may not count)"]
+    acc = [0.0]
+
+    def node(o, path, level):
+        for i in range(1, int(_safe(lambda: o.Occurrences.Count, 0)) + 1):
+            c = o.Occurrences.Item(i)
+            p = f"{path}/{i}".strip("/")
+            ref = _occ_ref(c, False)
+            kids = int(_safe(lambda: c.Occurrences.Count, 0))
+            try:
+                m = _occ_inertia(c)
+                txt = f"volume {m['volume_mm3']} mm3, mass {m['mass_kg']} kg, COG {m['cog_mm']} mm"
+                if level == 1:
+                    acc[0] += m["volume_mm3"]
+            except Exception as e:
+                txt = f"unavailable ({_com_msg(e)})"
+            lines.append(f"{'  ' * level}[{p}] {_attr(ref, 'V_Name') if ref is not None else '?'}: {txt}"
+                         + (f"  ({kids} children)" if kids else ""))
+            if level < depth:
+                node(c, p, level + 1)
+
+    node(root, "", 1)
+    diff = round(tot["volume_mm3"] - acc[0], 3)
+    lines.append(f"Check: top-level components sum to {round(acc[0], 3)} mm3 "
+                 + ("= total" if abs(diff) < 1e-3 * max(1.0, abs(tot['volume_mm3'])) else
+                    f"(differs from total by {diff} mm3: hidden or unloaded components?)"))
+    return "\n".join(lines)
+
+
+@_tool(READ)
+async def product_measure(depth: int = 1) -> str:
+    """Mass properties of the active product: total volume, mass and COG, then the same for
+    each component (assembly coordinates, from CATIA's own material densities), and a check
+    that the components add up to the total. depth=2+ also lists sub-assembly children."""
+    return _notes() + await _run("product_measure", _product_measure, depth)
+
+
+# ---------------------------------------------------------------- platform search / open
+# Tested 2026-12-16 (R2026x). DatabaseSearch traps: the property can be read only ONCE per
+# service proxy (a second read fails), so fetch the "Search" service fresh for every search;
+# a search with no criteria or with a bare "*" fails; criteria are ANDed; results come in
+# pages of 60; SortBy(attr, 1) is newest first but slows big result sets (6.6k hits: ~13 s).
+SEARCH_TYPES = {"product": "VPMReference", "part": "VPMReference", "shape": "VPMRepReference",
+                "3dshape": "VPMRepReference", "drawing": "Drawing"}
+SEARCH_SORT = {"modified": "C_modified", "created": "C_created", "name": "V_Name", "": ""}
+SEARCH_ATTRS = ("V_Name", "PLM_ExternalID", "revision", "V_maturity", "V_usage", "owner", "C_modified")
+ID_PREFIX_TYPES = {"prd-": "VPMReference", "3sh-": "VPMRepReference", "drw-": "Drawing"}
+
+
+def _epoch_date(v) -> str:
+    try:
+        return time.strftime("%Y-%m-%d %H:%M", time.localtime(int(v)))
+    except (TypeError, ValueError):
+        return str(v or "")
+
+
+def _like(text: str) -> str:
+    """Contains-match unless the caller already used wildcards."""
+    text = text.strip()
+    return text if ("*" in text or "?" in text) else f"*{text}*"
+
+
+def _db_search(base: str, criteria: list, sort: str = "", page: int = 1):
+    """Run one DatabaseSearch. criteria: [(attr, value, operator|None)]; operator None = easy
+    criteria, else SearchOperator (0 EQ, 2 LIKE, ...). Returns (db, results of that page)."""
+    if not criteria:
+        raise ToolError("Give at least one criterion (name, id, mine or attributes): "
+                        "the platform refuses a search without one.")
+    ss = _app().GetSessionService("Search")
+    db = ss.DatabaseSearch
+    db.BaseType = base
+    if any(op is not None for _, _, op in criteria):
+        db.Mode = 1  # extended
+        for a, v, op in criteria:
+            db.AddExtendedCriteria(a, v, 2 if op is None and ("*" in v or "?" in v) else (op or 0))
+    else:
+        for a, v, _ in criteria:
+            db.AddEasyCriteria(a, v)
+    if sort:
+        db.SortBy(sort, 0 if sort == "V_Name" else 1)
+    ss.Search()
+    pages = int(_safe(lambda: db.PageCount, 0) or 0)
+    res = db.Results
+    start = 0  # NextPage APPENDS to Results (page 2 -> 120 items): keep only the last page
+    for _ in range(1, min(page, max(pages, 1))):
+        start = int(res.Count)
+        db.NextPage()
+        res = db.Results
+    return db, [res.Item(i) for i in range(start + 1, int(res.Count) + 1)]
+
+
+def _entity_row(e) -> dict:
+    d = {a: _attr(e, a) for a in SEARCH_ATTRS}
+    d["type"] = _safe(lambda: e.GetCustomType(), "?")
+    return d
+
+
+def _fmt_row(i: int, d: dict) -> str:
+    usage = f"/{d['V_usage']}" if d.get("V_usage") else ""
+    return (f"{i:3}. {d['V_Name']}  rev {d['revision']}  [{d['V_maturity']}]  {d['type']}{usage}  "
+            f"modified {_epoch_date(d['C_modified'])}  owner {d['owner']}  id={d['PLM_ExternalID']}")
+
+
+def _search_base(type: str) -> str:
+    t = (type or "product").strip()
+    return SEARCH_TYPES.get(t.lower().replace(" ", ""), t)
+
+
+def _platform_search(name: str, id: str, mine: bool, type: str, attributes: dict,
+                     sort: str, page: int) -> str:
+    base = _search_base(type)
+    crit = []
+    if name:
+        crit.append(("V_Name", _like(name), None))
+    if id:
+        crit.append(("PLM_ExternalID", id.strip(), None))
+    if mine:
+        me = _app().GetSessionService("PnOService").Person.PersonID
+        crit.append(("owner", me, None))
+    for a, v in (attributes or {}).items():
+        crit.append((a, v, None))
+    if sort not in SEARCH_SORT:
+        raise ToolError(f"sort must be one of {list(SEARCH_SORT)}")
+    t0 = time.time()
+    try:
+        db, ents = _db_search(base, crit, SEARCH_SORT[sort], max(1, page))
+        total, pages = int(db.SearchCount), int(db.PageCount)
+    except ToolError:
+        raise
+    except Exception as e:
+        raise ToolError(f"Search failed ({_com_msg(e)}). Check the type ('{base}') and attribute "
+                        "names; a bare '*' is refused, use some text with the wildcard.") from e
+    rows = [_entity_row(e) for e in ents]
+    _state["search"] = {"rows": rows, "entities": ents}
+    head = (f"{total} hit(s) for {base} {[(a, v) for a, v, _ in crit]}"
+            f"{', newest first' if sort == 'modified' else ''}: page {min(page, max(pages, 1))}/"
+            f"{max(pages, 1)}, {len(rows)} shown, {time.time() - t0:.1f}s")
+    if not rows:
+        return head + "\nNothing found. Wildcards: '*' any text; name without '*' matches titles containing it."
+    tail = ("\nOpen one with platform_open(row=N) (rows of this page) or platform_open(id=...)."
+            + (f" More: page={page + 1}." if page < pages else ""))
+    return head + "\n" + "\n".join(_fmt_row(i, d) for i, d in enumerate(rows, 1)) + tail
+
+
+@_tool(ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True,
+                       open_world_hint=True))
+async def platform_search(name: str = "", id: str = "", mine: bool = False, type: str = "product",
+                          attributes: StrMap = {}, sort: str = "modified",  # noqa: B006
+                          page: int = 1) -> str:
+    """Search the 3DEXPERIENCE platform database (read-only) for objects to open.
+
+    name: title text; '*' and '?' are wildcards, text without them matches titles that
+    contain it. id: PLM external id (e.g. 'prd-...'), wildcards allowed. mine=True: only
+    objects you own. type: 'product' (Physical Products / 3D Parts, default), 'shape'
+    (3D Shapes), 'drawing', or a raw PLM type name. attributes: extra attribute=value
+    criteria (e.g. {"V_maturity": "RELEASED", "revision": "A.1"}). All criteria must match.
+    sort: 'modified' (newest first, default), 'created', 'name' or '' (fastest; sorting
+    thousands of hits takes 10+ s). page: 60 hits per page.
+    Gives title, revision, maturity, type, modified date, owner and id per hit; open one
+    with platform_open."""
+    return _notes() + await _run("platform_search", _platform_search, name, id, mine, type,
+                                 attributes, sort, page)
+
+
+def _find_entity(id: str, name: str, row: int, type: str):
+    """(entity, row dict) from the last search page, an exact id, or an exact title."""
+    if row:
+        last = _state.get("search")
+        if not last or not 1 <= row <= len(last["rows"]):
+            raise ToolError(f"No row {row} in the last platform_search page "
+                            f"({len(last['rows']) if last else 0} rows). Search first.")
+        return last["entities"][row - 1], last["rows"][row - 1]
+    if id:
+        bases = [_search_base(type)] if type else \
+            [t for p, t in ID_PREFIX_TYPES.items() if id.lower().startswith(p)] or \
+            ["VPMReference", "VPMRepReference", "Drawing"]
+        crit = [("PLM_ExternalID", id.strip(), None)]
+    elif name:
+        bases = [_search_base(type or "product")]
+        crit = [("V_Name", name.strip(), None)]
+    else:
+        raise ToolError("Give row (from platform_search), id or name.")
+    hits = []
+    for b in bases:
+        try:
+            _, ents = _db_search(b, crit)
+        except Exception:
+            continue
+        hits += [(e, _entity_row(e)) for e in ents]
+        if hits:
+            break
+    if len(hits) != 1:
+        listing = "\n".join(_fmt_row(i, d) for i, (_, d) in enumerate(hits[:20], 1))
+        raise ToolError(f"{len(hits)} objects match {crit[0][0]}={crit[0][1]!r}"
+                        + (f" in {bases}" if not hits else ":\n" + listing + "\nUse platform_open(id=...)."))
+    return hits[0]
+
+
+def _platform_open(id: str, name: str, row: int, type: str, new_window: bool) -> str:
+    app = _app()
+    ent, d = _find_entity(id, name, row, type)
+    svc = app.GetSessionService("PLMOpenService")
+    n0 = int(_safe(lambda: app.Windows.Count, 0))
+    t0 = time.time()
+    try:
+        (svc.PLMOpenInNewWindow if new_window else svc.PLMOpen)(ent)
+    except Exception as e:
+        err = _safe(lambda: svc.getLastError(), None)
+        raise ToolError(f"PLMOpen failed for {d['V_Name']} ({d['PLM_ExternalID']}): {_com_msg(e)}"
+                        + (f"; platform says {err}" if err else "")) from e
+    dt = time.time() - t0
+    obj = _safe(lambda: app.ActiveEditor.ActiveObject, None)
+    kind = _typename(obj) if obj is not None else "none"
+    if _tab_part() is not None:
+        hint = "It is a Part: describe_part, measure and the modelling tools work on it."
+    elif _safe(lambda: app.ActiveEditor.GetService("PLMProductService").RootOccurrence, None) is not None:
+        hint = ("It is a product: product_tree for its components, product_measure for mass/COG, "
+                "focus_part('<path>') to inspect one component with the part tools (read-only). "
+                "To edit a component, platform_open its 3D Shape on its own.")
+    else:
+        hint = "Not a Part or a product structure; use catia_status to see what is active."
+    return (f"Opened {d['V_Name']} rev {d['revision']} ({d['type']}, id={d['PLM_ExternalID']}) "
+            f"in {dt:.1f}s. Windows {n0} -> {_safe(lambda: app.Windows.Count)}; active: "
+            f"{_safe(lambda: app.ActiveWindow.Caption)} (object {_safe(lambda: obj.Name) if obj is not None else 'none'}, {kind}).\n"
+            f"{hint}\nNothing was changed on the platform. Close the tab by hand when done "
+            "(closing from automation blocks on CATIA's save prompt).")
+
+
+@_tool(ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=False,
+                       open_world_hint=True))
+async def platform_open(row: int = 0, id: str = "", name: str = "", type: str = "",
+                        new_window: bool = False) -> str:
+    """Open a platform object in the CATIA session (loads it; nothing on the platform changes).
+
+    row: a row of the last platform_search page (simplest). id: exact PLM external id.
+    name: exact title (refused, with the list, if several objects or revisions share it).
+    type: only needed with name/id for non-products ('shape', 'drawing'). new_window=True
+    opens it in a new window instead of a tab. Big assemblies can take minutes to load.
+    Then the other tools work on it: a 3D Part/Shape opens in Part Design, a product
+    in the product editor (product_tree)."""
+    return _notes() + await _run("platform_open", _platform_open, id, name, row, type, new_window)
 
 
 # ---------------------------------------------------------------- recipes
@@ -3122,6 +3519,19 @@ m = ms.GetMeasurable(faces("Pad.1")[0], 10); m.GetArea()*1e6      # face area mm
 m = ms.GetMeasurable(face_ref, 5); m.GetRadius()                    # cylinder radius, ALREADY mm
 # Array outputs (GetOrigin, GetBoundingBox, GetPrincipalAxes) need run_vbscript.''',
 
+    "platform": '''# Prefer platform_search / platform_open. Custom searches in code (tested R2026x):
+ss = catia.GetSessionService("Search")      # fetch FRESH per search: DatabaseSearch reads once per proxy
+db = ss.DatabaseSearch
+db.BaseType = "VPMReference"                # products/3D Parts; "VPMRepReference" 3D Shapes; "Drawing"
+db.AddEasyCriteria("V_Name", "*bracket*")   # ANDed; a bare "*" or no criteria fails
+# extended: db.Mode = 1; db.AddExtendedCriteria("V_maturity", "RELEASED", 0)  # 0 EQ 1 NOT_EQ 2 LIKE 3 NOT_LIKE
+db.SortBy("C_modified", 1)                  # 1 newest first (slow on thousands of hits), 0 ascending
+ss.Search()
+print(db.SearchCount, db.PageCount)         # 60 per page; db.NextPage() APPENDS to db.Results
+e = db.Results.Item(1); e.GetAttributeValue("PLM_ExternalID")   # C_modified is epoch seconds
+me = catia.GetSessionService("PnOService").Person.PersonID      # for owner criteria
+catia.GetSessionService("PLMOpenService").PLMOpen(e)            # opens a tab; nothing saved''',
+
     "visuals": '''sel.Clear(); sel.Add(find("Pad.1"))
 sel.VisProperties.SetRealColor(200, 60, 60, 0)    # r, g, b, inheritance
 sel.VisProperties.SetRealOpacity(128, 0)
@@ -3199,7 +3609,7 @@ _IUNKNOWN = {
 
 
 @_tool(READ)
-async def list_api(interface: str, typelib: str | None = None) -> str:
+async def list_api(interface: str, typelib: str = "") -> str:
     """Look up an interface or enum in the installed CATIA type libraries.
 
     Returns its real methods/properties with argument names, or enum values.
@@ -3216,5 +3626,49 @@ def feature_map() -> str:
     return (HERE / "FEATURE_MAP.md").read_text(encoding="utf-8")
 
 
+QUICK_START = """Quick start (any MCP client / model):
+1. catia_status -> is CATIA running, which tab is active (windows / activate_window to switch).
+   Nothing open yet? platform_search(name="bracket") then platform_open(row=1) loads it.
+2. describe_part -> tree, volume, failed features. parameters -> named dimensions.
+3. Before changing anything: checkpoint. After: check_part. Undo: rollback.
+4. Change dimensions: set_parameters({"Pad.1\\\\FirstLimit\\\\Length": "45"}) (values as text, mm/deg).
+5. Model: execute_python with the self-checking helpers; call recipes('modelling') first.
+6. Look: screenshot(view='iso') or screenshot(views=['iso','top','+x','+y']); the reply also gives a file path.
+7. Measure: measure, bounding_box, distance, interference, section. Document: report.
+Every modifying tool ends with a change report: read it before the next step."""
+
+
+@_tool(READ)
+def guide() -> str:
+    """START HERE if your client did not show the server instructions: how to use this
+    CATIA server (workflow, safety rules, tool overview, known traps)."""
+    return QUICK_START + "\n\nFull instructions:\n" + (mcp.instructions or "")
+
+
+def _main():
+    import argparse
+    ap = argparse.ArgumentParser(description="MCP server for 3DEXPERIENCE CATIA (COM automation).")
+    ap.add_argument("--read-only", action="store_true", help="only tools that do not change the model")
+    ap.add_argument("--http", action="store_true", help="serve streamable HTTP at http://HOST:PORT/mcp")
+    ap.add_argument("--sse", action="store_true", help="serve legacy SSE at http://HOST:PORT/sse")
+    ap.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1, this PC only)")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--allow-remote", action="store_true",
+                    help="allow a non-local --host in read-write mode (execute_python runs any code!)")
+    a = ap.parse_args()
+    local = a.host in ("127.0.0.1", "localhost", "::1")
+    if (a.http or a.sse) and not local and not READ_ONLY and not a.allow_remote:
+        sys.exit(f"Refusing to serve read-write tools on {a.host}: anyone who can reach it could run "
+                 "code on this PC. Use --read-only, keep --host 127.0.0.1, or pass --allow-remote.")
+    if a.http:
+        print(f"catia-mcp: streamable HTTP on http://{a.host}:{a.port}/mcp", file=sys.stderr)
+        mcp.run("streamable-http", host=a.host, port=a.port)
+    elif a.sse:
+        print(f"catia-mcp: SSE on http://{a.host}:{a.port}/sse", file=sys.stderr)
+        mcp.run("sse", host=a.host, port=a.port)
+    else:
+        mcp.run()
+
+
 if __name__ == "__main__":
-    mcp.run()
+    _main()

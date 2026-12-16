@@ -32,6 +32,7 @@ Nothing was saved, and no platform object was created. All test geometry was del
 | Report | Markdown report (iso + 4-view images, mass, X/Y/Z box, feature definitions, parameters/formulas via `Formula.GetOutParameter(1)`, health check) written to a local folder: the practical stand-in for drawings/export | `tests/test_param.py` |
 | Window layout | `ActiveWindow.Layout` get/put (0 tree only, 1 geometry only, 2 both): the screenshot tool sets 1 during capture so the tree is not in the image, then restores it | |
 | PLM read-only | `PLMProductService.RootOccurrence`, reference attributes (`V_Name`, `PLM_ExternalID`), `Part.Parent` (3D Shape rep), getting the New/Open/Propagate/Search services (not called) | |
+| **Platform search and open** (tested 2026-12-16) | `GetSessionService("Search").DatabaseSearch`: `BaseType` `VPMReference` (products, 3D Parts), `VPMRepReference` (3D Shapes) or `Drawing`; `AddEasyCriteria` on `V_Name`, `PLM_ExternalID`, `owner`, `V_usage`, `revision` (wildcards OK, criteria ANDed); extended mode (`Mode=1`, `AddExtendedCriteria` with EQ/LIKE) works; `SortBy("C_modified", 1)` = newest first; 60 hits per page; `PnOService.Person.PersonID` for "mine". `PLMOpenService.PLMOpen(entity)` from Python opens the object in a new tab; a 3D Part opens in Part Design with the Part active | `tests/test_platform.py` 11/11: exact id = 1 hit, AND of name + wrong id = 0, page 2 differs from page 1, one owned 3D Part opened in 10 s and `describe_part` read it (volume and mass from its applied material) |
 
 ## Does not work
 
@@ -66,6 +67,7 @@ Nothing was saved, and no platform object was created. All test geometry was del
 
 - **Pocket and hole direction**: a pocket or hole drawn on the face plane can be created with no error and remove nothing. Set `DirectionOrientation`, call `Reverse()` or use `IsSymmetric = True`, then **check the volume**.
 - **A failed feature stays in the tree** and makes every later `part.Update()` fail. Delete it straight away.
+- **Platform search**: `SearchService.DatabaseSearch` can be read only **once per service proxy** (a second read fails with "The method DatabaseSearch failed"), so call `GetSessionService("Search")` again for every search. A search with no criteria, a bare `*`, or criteria without a `BaseType` fails. `NextPage()` **appends** to `Results` (page 2 gives 120 items). Sorting thousands of hits takes 10 to 15 s. `C_modified` / `C_created` are epoch seconds. `AddExtendedCriteria` with a date comparison (GT on `C_modified`) failed.
 - **Units**: `InertiaService` returns SI units (m, m², m³, kg). `MeasurableService` returns area in m² but **radius in mm**.
 - The bounding box is **aligned to the principal inertia axes**, not to X/Y/Z.
 - Parameter text uses the Windows decimal comma (`12,5mm`); `Value` is a plain number in mm.

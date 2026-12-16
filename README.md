@@ -1,6 +1,6 @@
 # 3dx-mcp: MCP server for 3DEXPERIENCE CATIA
 
-An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant (Claude Code, Claude Desktop, …) inspect and model in a **running 3DEXPERIENCE CATIA session** on Windows through CATIA's COM automation API.
+An [MCP](https://modelcontextprotocol.io) server that lets any MCP-capable AI assistant (Claude, Cursor, VS Code Copilot, LM Studio, … with any model) inspect and model in a **running 3DEXPERIENCE CATIA session** on Windows through CATIA's COM automation API.
 
 Tested against 3DEXPERIENCE **R2026x** (Part Design). What works and what does not on that version is documented in [FEATURE_MAP.md](FEATURE_MAP.md).
 
@@ -15,12 +15,14 @@ Tested against 3DEXPERIENCE **R2026x** (Part Design). What works and what does n
 | Area | Tools |
 |---|---|
 | Session | `catia_status`, `windows`, `activate_window` |
+| Platform | `platform_search` (find parts, products, 3D Shapes or drawings by title, id, owner or attribute; read-only), `platform_open` (load a hit into the session, so the tools work on any model; nothing on the platform changes) |
 | Inspect | `describe_part`, `parameters`, `feature_info`, `sketch_info`, `topology` (classified faces/edges), `find`, `get_selection` (with face/edge geometry), `product_tree`, `product_info` |
 | Measure | `measure` (inertia, principal axes, density), `bounding_box` (exact X/Y/Z), `distance` (clearance, crash-safe), `interference` (overlap volume), `section` (cross-section area) |
 | Change | `set_parameters`, `update_part`, `tree_edit` (rename/inactivate/delete/hide/colour…), `study` (what-if table over parameter values) |
 | Safety | `checkpoint`, `rollback`, `check_part` (health check) |
 | Output | `screenshot` (named views or a multi-view sheet, cropped), `report` (Markdown report with views, mass, size, features, formulas) |
 | Code | `execute_python` (with preloaded helpers), `run_vbscript`, `list_api` (real member names from the installed type libraries), `recipes` (tested snippets) |
+| Start | `guide` (workflow and rules, for clients that do not show server instructions) |
 
 ### Self-checking modelling helpers (inside `execute_python`)
 
@@ -39,22 +41,53 @@ fillet_face("Base", "-z", 1)
 ## Requirements
 
 - Windows, 3DEXPERIENCE with CATIA running and logged in (the server attaches to it; it never starts 3DEXPERIENCE).
-- Python 3.10+ with `pip install -r requirements.txt` (`mcp`, `pywin32`, `Pillow`).
+- Python 3.10+ with `pip install -r requirements.txt` (`mcp` 2.3+, `pywin32`, `Pillow`).
 
-## Setup (Claude Code)
+## Setup: works with any MCP client and model
+
+The server speaks plain MCP, so any app that supports MCP tools can use it, with whatever model that app runs (Claude, GPT, Gemini, local models). Below are the typical config formats; check your client's docs for the exact file location.
+
+**Clients that start a local command (stdio):** Claude Code, Claude Desktop, Cursor, Windsurf, Cline, Continue, LM Studio, …
 
 ```json
-"catia": {
-  "type": "stdio",
-  "command": "C:\\path\\to\\python.exe",
-  "args": ["C:\\path\\to\\3dx-mcp\\server.py"],
-  "env": {}
+{
+  "mcpServers": {
+    "catia": {
+      "command": "C:\\path\\to\\python.exe",
+      "args": ["C:\\path\\to\\3dx-mcp\\server.py"]
+    }
+  }
 }
 ```
+
+VS Code (Copilot agent mode) uses `.vscode/mcp.json` with a `servers` key instead:
+
+```json
+{ "servers": { "catia": { "type": "stdio", "command": "C:\\path\\to\\python.exe",
+                          "args": ["C:\\path\\to\\3dx-mcp\\server.py"] } } }
+```
+
+**Clients that connect to a URL (HTTP):** start the server yourself, then point the client at the URL.
+
+```
+python server.py --http              # streamable HTTP: http://127.0.0.1:8765/mcp
+python server.py --sse               # legacy SSE:       http://127.0.0.1:8765/sse
+python server.py --http --port 9000  # other port
+```
+
+HTTP mode binds to `127.0.0.1` (this PC only). A non-local `--host` is refused in read-write mode unless you add `--allow-remote`, because `execute_python` can run any code on the PC. Web-only clients that need a public HTTPS URL (e.g. ChatGPT connectors) are not recommended for this server for the same reason.
 
 Options:
 - `--read-only` (or `CATIA_MCP_READ_ONLY=1`): only tools that do not change the model.
 - `CATIA_TLB_DIR`: folder with CATIA's `*.tlb` files for `list_api`. By default it is found from the running session.
+
+### Notes for non-Claude models
+
+- Many clients do not show MCP server instructions to the model. Tell the model to **call `guide` first**: it returns the workflow, safety rules and tool overview.
+- Tool schemas use plain types only (no `anyOf` unions), which keeps Gemini, OpenAI-compatible and local tool-calling stacks happy. Parameter values are text (`"45"`, `"12.5"`, `"25mm"`, `"30deg"`); numbers are accepted too.
+- `screenshot` returns the image **and** a text line with the saved file path, for clients or models without image input.
+- Small local models often struggle with long tool lists and multi-step CAD work. Use a model with solid tool calling, or start in `--read-only` mode to explore safely.
+- `python tests/test_compat.py --http` checks the schemas and does a full round trip over HTTP with the generic MCP client.
 
 ## Tests
 
